@@ -1,0 +1,38 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Jupyter
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# Datos: el CSV crudo pesa ~19MB y no aporta versionarlo en git.
+# Se documenta su origen en data/raw/README.md; el fichero en sí se ignora.
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/README.md
+data/processed/*
+!data/processed/.gitkeep
+
+# Modelos entrenados / artefactos pesados
+models/*
+!models/.gitkeep
+
+# Figuras generadas (reproducibles desde los notebooks)
+reports/figures/*
+!reports/figures/.gitkeep
+
+# SO / editores
+.DS_Store
+.vscode/
+.idea/
+
+# Variables de entorno / credenciales
+.env
