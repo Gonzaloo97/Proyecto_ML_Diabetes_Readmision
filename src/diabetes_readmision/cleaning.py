@@ -16,9 +16,6 @@ modelo supervisado aislado). Se dejan intactas; la decisión de quitarlas o
 no se revisa más adelante, cuando se sepa qué tipo de modelo se va a usar.
 """
 
-import re
-import warnings
-
 import numpy as np
 import pandas as pd
 
@@ -29,7 +26,19 @@ from diabetes_readmision.eda_utils import agrupar_icd9
 # no haya que ir a buscarlas dentro de cada función ni repetirlas sueltas)
 # -----------------------------------------------------------------------
 
-COLUMNAS_CON_SIMBOLO_INTERROGACION = ["race", "payer_code", "medical_specialty"]
+# Marcadores de texto que en este dataset significan "dato perdido":
+# - '?'    : race, payer_code, medical_specialty, diag_1/2/3 (Fase 0)
+# - 'None' : A1Cresult, max_glu_serum (Fase 2). Es texto literal en el CSV;
+#            pandas solo lo convierte en NaN si se lee con la configuración
+#            por defecto. Con `keep_default_na=False` llega como string y,
+#            sin esta conversión explícita, `a1cresult_medido` saldría a 1
+#            en el 100% de las filas sin que saltara ningún error.
+# - ''     : celda vacía; mismo caso que 'None' si se lee con
+#            `keep_default_na=False` (y es como vienen esas dos columnas en
+#            algunas versiones del CSV distribuidas por UCI).
+MARCADORES_MISSING_TEXTO = ["?", "None", ""]
+
+COLUMNAS_PRUEBAS_LABORATORIO = ["A1Cresult", "max_glu_serum"]
 
 COLUMNAS_CODIGOS_ADMINISTRATIVOS = [
     "admission_type_id",
@@ -42,12 +51,22 @@ COLUMNAS_CODIGOS_ADMINISTRATIVOS = [
 ETIQUETAS_MISSING_OCULTO = {"NULL", "Not Available", "Not Mapped", "Unknown/Invalid"}
 
 COLUMNAS_CATEGORICAS_PARA_AGRUPAR_RARAS = [
-    "race", "payer_code", "medical_specialty", "admission_source_id",
+    "race", "payer_code", "medical_specialty",
+    "admission_source_id", "admission_type_id",
 ]
-# Corregido tras revisión externa: `admission_source_id` tiene 17 valores
-# distintos (ver IDS_mapping.csv) y varios son residuales (<1% de las filas)
-# — se había dejado fuera de esta lista por error, igual que race/payer_code/
-# medical_specialty sí lo necesita.
+# Corregido tras revisión externa:
+# - `admission_source_id` tiene 17 valores distintos (ver IDS_mapping.csv) y
+#   varios son residuales (<1% de las filas); se había dejado fuera por error.
+# - `admission_type_id` tenía el mismo problema: "Trauma Center" (18 filas) y
+#   "Newborn" (10 filas) quedaban como categorías propias pese a estar muy
+#   por debajo del umbral del 1%.
+#
+# `discharge_disposition_id` se deja FUERA a propósito: algunas de sus
+# categorías minoritarias tienen un significado clínico muy distinto entre
+# sí (p. ej. alta voluntaria contra criterio médico frente a traslado a otro
+# centro), y meterlas todas en un mismo "Otras" podría borrar señal real
+# sobre el reingreso. Su posible agrupación se decide en el pipeline de
+# modelado (p. ej. `OneHotEncoder(min_frequency=...)` ajustado solo en train).
 
 # Etiquetas que, tras traducir los códigos a texto, significan lo mismo que
 # la categoría "Otras" que crea `agrupar_desconocidas_y_raras` pero con otro
@@ -98,19 +117,26 @@ def cargar_mapas_ids(ruta_csv: str) -> dict:
 
 
 # -----------------------------------------------------------------------
-# Paso 2 — símbolo '?' -> NaN real (tiene que ir antes que cualquier otro
-# tratamiento de missing, si no pandas no lo reconoce como perdido)
+# Paso 2 — marcadores de texto ('?', 'None', '') -> NaN real (tiene que ir
+# antes que cualquier otro tratamiento de missing, si no pandas no los
+# reconoce como perdidos)
 # -----------------------------------------------------------------------
 
-def convertir_signo_interrogacion_a_nan(df: pd.DataFrame) -> pd.DataFrame:
-    """Sustituye el símbolo de texto '?' por NaN real en todo el dataframe.
+def convertir_marcadores_missing_a_nan(df: pd.DataFrame) -> pd.DataFrame:
+    """Sustituye por NaN real, en todo el dataframe, los marcadores de
+    texto que este dataset usa para "dato perdido" (`MARCADORES_MISSING_TEXTO`).
 
-    No hace falta limitarlo a columnas concretas: '?' nunca es un valor
-    válido en ninguna columna de este dataset, así que aplicarlo global
-    es seguro y evita tener que mantener la lista de columnas afectadas
-    actualizada si en el futuro apareciera en otra columna.
+    Corregido tras revisión externa: antes solo se convertía '?', y el
+    'None' de `A1Cresult`/`max_glu_serum` dependía de que pandas lo
+    convirtiera al leer el CSV. Si el CSV se leía con `keep_default_na=False`
+    (justo como recomienda el EDA para inspeccionarlo), el fallo era
+    silencioso: `a1cresult_medido` valía 1 en todas las filas. Ahora la
+    limpieza da el mismo resultado se lea el CSV como se lea.
+
+    Aplicarlo de forma global es seguro: ninguno de estos tres textos es un
+    valor válido en ninguna columna de este dataset.
     """
-    return df.replace("?", np.nan)
+    return df.replace(MARCADORES_MISSING_TEXTO, np.nan)
 
 
 # -----------------------------------------------------------------------
@@ -141,16 +167,31 @@ def marcar_no_medido(df: pd.DataFrame) -> pd.DataFrame:
     del análisis, es si se llegó a hacer la prueba — por eso el paso 2 NO
     es una imputación (no se inventa un valor dentro del rango de la
     variable), es una categoría más, igual de válida que "Norm" o ">200".
+
+    Guarda: si alguno de los dos indicadores sale constante (todo 0 o todo
+    1), se lanza un error. En los datos reales nunca debería pasar, y si
+    pasa casi seguro es un problema de lectura del CSV (ver
+    `convertir_marcadores_missing_a_nan`); mejor un error que perder la
+    señal en silencio.
     """
     df = df.copy()
-    for columna in ["A1Cresult", "max_glu_serum"]:
-        df[f"{columna.lower()}_medido"] = df[columna].notna().astype(int)
+    for columna in COLUMNAS_PRUEBAS_LABORATORIO:
+        indicador = f"{columna.lower()}_medido"
+        df[indicador] = df[columna].notna().astype(int)
+        if df[indicador].nunique() < 2:
+            raise ValueError(
+                f"'{indicador}' es constante (valor {df[indicador].iloc[0]} en "
+                f"todas las filas). Probablemente '{columna}' conserva un "
+                f"marcador de dato perdido como texto: revisa la lectura del "
+                f"CSV y `MARCADORES_MISSING_TEXTO`."
+            )
         df[columna] = df[columna].fillna("No medido")
     return df
 
 
 # -----------------------------------------------------------------------
-# Paso 4bis — nº de encuentros PREVIOS del paciente (sin fuga de futuro)
+# Paso 1bis — nº de encuentros PREVIOS del paciente (sin fuga de futuro).
+# Se calcula sobre el dataset COMPLETO, antes de cualquier exclusión.
 # -----------------------------------------------------------------------
 
 def anadir_encuentros_previos(df: pd.DataFrame) -> pd.DataFrame:
@@ -160,18 +201,31 @@ def anadir_encuentros_previos(df: pd.DataFrame) -> pd.DataFrame:
     tiene fechas reales, así que esto es una suposición razonable pero no
     demostrada (ver Fase 3 del EDA).
 
-    Corregido tras revisión externa: la primera versión de este feature en
-    el EDA contaba TODOS los encuentros del paciente, incluidos los
+    Corregido tras revisión externa (1): la primera versión de este feature
+    en el EDA contaba TODOS los encuentros del paciente, incluidos los
     futuros — fuga de información, porque un reingreso <30d es, en sí
     mismo, otro encuentro. Contar solo los anteriores quita esa fuga (V de
     Cramér de la versión categorizada baja de 0,267 a 0,133; sigue siendo
     una señal real, solo que más moderada).
 
+    Corregido tras revisión externa (2): debe llamarse ANTES de excluir
+    filas (fallecimiento/hospicio, gender inválido). Si se calcula después,
+    un ingreso anterior que terminó en alta a hospicio desaparece del
+    historial del paciente aunque ocurrió de verdad (afectaba a 65 filas).
+
+    Usa `rank` en vez de ordenar el dataframe: así no se toca el índice
+    ni el orden de las filas, y las máscaras calculadas sobre el dataframe
+    original (como la de `excluir_fallecimiento_y_hospicio`) siguen
+    alineadas.
+
     Se guarda sin categorizar (recuento entero), a diferencia del EDA, para
     que el notebook/modelo decida si la categoriza o la usa tal cual.
     """
-    df = df.sort_values(["patient_nbr", "encounter_id"]).reset_index(drop=True)
-    df["n_encuentros_previos"] = df.groupby("patient_nbr").cumcount()
+    if not df["encounter_id"].is_unique:
+        raise ValueError("`encounter_id` debe ser único para ordenar los encuentros.")
+    df = df.copy()
+    orden_dentro_paciente = df.groupby("patient_nbr")["encounter_id"].rank(method="first")
+    df["n_encuentros_previos"] = orden_dentro_paciente.astype(int) - 1
     return df
 
 
@@ -231,9 +285,19 @@ def excluir_fallecimiento_y_hospicio(df: pd.DataFrame, codigo_discharge_original
     Recibe `codigo_discharge_original` (la columna `discharge_disposition_id`
     ANTES de traducirla a texto) porque este filtro se basa en los códigos
     numéricos, no en el texto traducido del paso anterior.
+
+    La máscara se alinea explícitamente con el índice de `df`: si algún
+    paso anterior hubiera reordenado o reindexado el dataframe, un índice
+    que no cuadre lanza un error en vez de excluir filas equivocadas.
     """
+    codigos_alineados = codigo_discharge_original.reindex(df.index)
+    if codigos_alineados.isna().any():
+        raise ValueError(
+            "El índice de `df` no coincide con el de `codigo_discharge_original`: "
+            "algún paso previo ha reordenado o reindexado el dataframe."
+        )
     codigos_a_excluir = CODIGOS_FALLECIMIENTO + CODIGOS_HOSPICIO
-    mascara_excluir = codigo_discharge_original.isin(codigos_a_excluir)
+    mascara_excluir = codigos_alineados.isin(codigos_a_excluir)
     return df.loc[~mascara_excluir].copy()
 
 
@@ -255,7 +319,9 @@ def eliminar_gender_invalido(df: pd.DataFrame) -> pd.DataFrame:
 def agrupar_desconocidas_y_raras(
     df: pd.DataFrame, umbral_pct: float = 1.0
 ) -> pd.DataFrame:
-    """Para `race`, `payer_code`, `medical_specialty`, `admission_source_id`:
+    """Para las columnas de `COLUMNAS_CATEGORICAS_PARA_AGRUPAR_RARAS`
+    (`race`, `payer_code`, `medical_specialty`, `admission_source_id`,
+    `admission_type_id`):
 
     1. El NaN que venía del símbolo '?' -> categoría explícita "Desconocida".
     2. Cualquier categoría (que no sea ya "Desconocida") con menos del
@@ -345,10 +411,19 @@ def limpiar_dataset(df: pd.DataFrame, mapas_ids: dict, umbral_raras_pct: float =
       hace al preparar los datos para un modelo concreto, no al limpiar.
     - Codificar variables categóricas a números (one-hot / target
       encoding) — depende de qué modelo se use.
+
+    Orden: `anadir_encuentros_previos` va lo primero, sobre el dataset
+    completo, para que el historial de cada paciente incluya también los
+    encuentros que luego se excluyen (p. ej. un ingreso anterior con alta a
+    hospicio). Ningún paso anterior a `excluir_fallecimiento_y_hospicio`
+    reordena ni reindexa el dataframe, así que la máscara de exclusión
+    sigue alineada (y si no lo estuviera, esa función lanza un error).
     """
+    df = df.reset_index(drop=True)
     codigo_discharge_original = df["discharge_disposition_id"].copy()
 
-    df = convertir_signo_interrogacion_a_nan(df)
+    df = anadir_encuentros_previos(df)
+    df = convertir_marcadores_missing_a_nan(df)
     df = eliminar_weight(df)
     df = marcar_no_medido(df)
     df = traducir_codigos_administrativos(df, mapas_ids)
@@ -356,7 +431,6 @@ def limpiar_dataset(df: pd.DataFrame, mapas_ids: dict, umbral_raras_pct: float =
     df = eliminar_gender_invalido(df)
     df = agrupar_desconocidas_y_raras(df, umbral_pct=umbral_raras_pct)
     df = agrupar_diagnosticos_icd9(df)
-    df = anadir_encuentros_previos(df)
     df = crear_target(df)
 
     return df.reset_index(drop=True)
