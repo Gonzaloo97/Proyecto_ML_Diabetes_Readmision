@@ -25,7 +25,8 @@ diabetes-readmision/
 │   ├── eda_utils.py          # Funciones reutilizables del EDA
 │   └── cleaning.py           # Pipeline de limpieza (una función por decisión del EDA)
 ├── tests/
-│   └── test_cleaning.py      # Tests del pipeline de limpieza (datos sintéticos)
+│   ├── test_cleaning.py      # Tests del pipeline de limpieza (datos sintéticos)
+│   └── test_eda_utils.py     # Tests de la agrupación ICD-9 (agrupar_icd9)
 ├── reports/figures/          # Gráficos exportados para la memoria/presentación
 ├── models/                   # Modelos entrenados serializados (fase de modelado)
 └── pyproject.toml            # Dependencias gestionadas con uv
