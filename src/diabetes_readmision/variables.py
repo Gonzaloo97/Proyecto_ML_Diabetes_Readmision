@@ -1,0 +1,113 @@
+"""Definición única de columnas y conjuntos de variables para el modelado.
+
+Todos los experimentos (regresión logística, Random Forest, Gradient Boosting,
+XAI) importan las listas de aquí, para que cada modelo use exactamente las
+mismas variables y los mismos bloques.
+
+Las listas se refieren al dataset LIMPIO que genera `cleaning.limpiar_dataset`
+(99.340 encuentros, 55 columnas).
+"""
+
+TARGET = "target_readm_30d"
+GRUPO = "patient_nbr"  # unidad de agrupación para los splits (paciente)
+
+# Columnas que nunca entran al modelo
+EXCLUIDAS = [
+    "encounter_id",            # identificador del encuentro
+    "patient_nbr",             # identificador del paciente (solo para agrupar)
+    "diag_1", "diag_2", "diag_3",  # códigos ICD-9 en crudo; se usan las *_grupo
+    TARGET,
+]
+
+# ---------------------------------------------------------------------------
+# Tipo de variable (determina el preprocesamiento)
+# ---------------------------------------------------------------------------
+
+# Edad: tramos de 10 años -> se codifica como ordinal 0..9
+EDAD = "age"
+ORDEN_EDAD = [f"[{10 * i}-{10 * (i + 1)})" for i in range(10)]
+
+# Recuentos muy asimétricos (cola larga): log1p antes de escalar en modelos lineales
+RECUENTOS_ASIMETRICOS = [
+    "number_outpatient", "number_emergency", "number_inpatient", "n_encuentros_previos",
+]
+
+NUMERICAS = [
+    "time_in_hospital", "num_lab_procedures", "num_procedures", "num_medications",
+    "number_diagnoses", "a1cresult_medido", "max_glu_serum_medido",
+]
+
+FARMACOS = [
+    "metformin", "repaglinide", "nateglinide", "chlorpropamide", "glimepiride",
+    "acetohexamide", "glipizide", "glyburide", "tolbutamide", "pioglitazone",
+    "rosiglitazone", "acarbose", "miglitol", "troglitazone", "tolazamide",
+    "examide", "citoglipton", "insulin", "glyburide-metformin", "glipizide-metformin",
+    "glimepiride-pioglitazone", "metformin-rosiglitazone", "metformin-pioglitazone",
+]
+
+# Fármacos casi constantes (>99 % "No"), señalados en la Fase 4 del EDA.
+# Se mantienen en el dataset por indicación del profesor; el conjunto
+# "reducido" los quita.
+FARMACOS_CASI_CONSTANTES = [
+    "examide", "citoglipton", "acetohexamide", "troglitazone",
+    "glimepiride-pioglitazone", "metformin-rosiglitazone", "metformin-pioglitazone",
+]
+
+CATEGORICAS = [
+    "race", "gender", "admission_type_id", "discharge_disposition_id",
+    "admission_source_id", "payer_code", "medical_specialty",
+    "max_glu_serum", "A1Cresult", "change", "diabetesMed",
+    "diag_1_grupo", "diag_2_grupo", "diag_3_grupo",
+] + FARMACOS
+
+TODAS = [EDAD] + RECUENTOS_ASIMETRICOS + NUMERICAS + CATEGORICAS
+
+# ---------------------------------------------------------------------------
+# Bloques clínicos (para los experimentos de añadir / quitar bloques)
+# ---------------------------------------------------------------------------
+
+BLOQUES = {
+    "demografia": ["race", "gender", EDAD],
+    "contexto_ingreso": ["admission_type_id", "admission_source_id", "payer_code", "medical_specialty"],
+    "historial": ["number_outpatient", "number_emergency", "number_inpatient", "n_encuentros_previos"],
+    "estancia": ["time_in_hospital", "num_lab_procedures", "num_procedures", "num_medications",
+                 "number_diagnoses", "discharge_disposition_id"],
+    "diagnosticos": ["diag_1_grupo", "diag_2_grupo", "diag_3_grupo"],
+    "laboratorio": ["max_glu_serum", "A1Cresult", "a1cresult_medido", "max_glu_serum_medido"],
+    "farmacos": FARMACOS + ["change", "diabetesMed"],
+}
+
+# ---------------------------------------------------------------------------
+# Momento de disponibilidad (Fase 8 del EDA)
+# ---------------------------------------------------------------------------
+
+# Conocidas al INGRESO. En el dataset limpio: las 11 del EDA sin `weight`
+# (eliminada) y con `n_encuentros_previos` (solo cuenta encuentros anteriores).
+AL_INGRESO = BLOQUES["demografia"] + BLOQUES["contexto_ingreso"] + BLOQUES["historial"]
+AL_ALTA = [c for c in TODAS if c not in AL_INGRESO]
+
+# ---------------------------------------------------------------------------
+# Conjunto reducido (sin redundancias, Fase 6 del EDA)
+# ---------------------------------------------------------------------------
+
+# - `change` y `diabetesMed` se deducen casi por completo de las columnas de fármacos
+# - `*_medido` es redundante con la categoría "No medido" de A1Cresult / max_glu_serum
+# - fármacos casi constantes
+REDUNDANTES = ["change", "diabetesMed", "a1cresult_medido", "max_glu_serum_medido"] + FARMACOS_CASI_CONSTANTES
+REDUCIDO = [c for c in TODAS if c not in REDUNDANTES]
+
+
+def tipos(columnas):
+    """Reparte una lista de columnas en (edad, recuentos asimétricos, numéricas, categóricas)."""
+    columnas = list(columnas)
+    return (
+        [c for c in columnas if c == EDAD],
+        [c for c in columnas if c in RECUENTOS_ASIMETRICOS],
+        [c for c in columnas if c in NUMERICAS],
+        [c for c in columnas if c in CATEGORICAS],
+    )
+
+
+assert len(set(TODAS)) == len(TODAS) == 49, "TODAS debe tener 49 predictoras únicas"
+assert set(sum(BLOQUES.values(), [])) == set(TODAS), "los bloques deben cubrir todas las predictoras"
+assert len(AL_INGRESO) == 11
