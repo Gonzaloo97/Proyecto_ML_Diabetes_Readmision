@@ -1,0 +1,8 @@
+modelo_es,pr_auc_mean,pr_auc_std,roc_auc_mean,roc_auc_std,recall_cap_mean,recall_cap_std,precision_cap_mean,precision_cap_std,pr_auc_train_mean,pr_auc_train_std
+Trivial (tasa base),0.1139,0.0,0.5,0.0,0.2076,0.0102,0.1182,0.0058,,
+Regla tipo LACE adaptada,0.1342,0.0033,0.5547,0.0065,0.2584,0.0089,0.1471,0.0051,,
+Regla: hospitalizaciones previas,0.1799,0.0088,0.6092,0.0096,0.3472,0.0142,0.1977,0.0081,,
+Reg. logística (class_weight),0.2068,0.0077,0.6636,0.008,0.3764,0.0118,0.2143,0.0067,0.2121,0.0022
+Reg. logística,0.2085,0.008,0.6626,0.0082,0.3781,0.012,0.2153,0.0068,0.215,0.0023
+Random Forest,0.2222,0.0111,0.6759,0.008,0.3927,0.0142,0.2236,0.008,0.4061,0.0025
+Gradient Boosting (HGB),0.2288,0.0102,0.6756,0.0079,0.3916,0.0133,0.223,0.0075,0.3018,0.0134
