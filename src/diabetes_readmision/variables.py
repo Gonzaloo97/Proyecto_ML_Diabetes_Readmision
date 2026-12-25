@@ -97,6 +97,31 @@ REDUNDANTES = ["change", "diabetesMed", "a1cresult_medido", "max_glu_serum_medid
 REDUCIDO = [c for c in TODAS if c not in REDUNDANTES]
 
 
+# ---------------------------------------------------------------------------
+# Disponibilidad en el momento real de la predicción (al ALTA)
+# ---------------------------------------------------------------------------
+# El caso de uso predice en el momento del alta, para decidir el seguimiento.
+# "Sí": se conoce con certeza al alta. "Sí, con reservas": se conoce al alta,
+# pero su valor definitivo puede fijarse después (codificación administrativa).
+
+DISPONIBILIDAD_AL_ALTA = {
+    "age": "Sí (ingreso)", "race": "Sí (ingreso)", "gender": "Sí (ingreso)",
+    "admission_type_id": "Sí (ingreso)", "admission_source_id": "Sí (ingreso)",
+    "payer_code": "Sí (ingreso)", "medical_specialty": "Sí (ingreso: médico que ingresa)",
+    "number_outpatient": "Sí (historia del año previo)", "number_emergency": "Sí (historia del año previo)",
+    "number_inpatient": "Sí (historia del año previo)",
+    "n_encuentros_previos": "Sí (solo encuentros anteriores; supone que encounter_id sigue el orden temporal)",
+    "time_in_hospital": "Sí (al alta)", "num_lab_procedures": "Sí (al alta)", "num_procedures": "Sí (al alta)",
+    "num_medications": "Sí (al alta)", "discharge_disposition_id": "Sí (se decide al alta)",
+    "a1cresult_medido": "Sí (durante la estancia)", "max_glu_serum_medido": "Sí (durante la estancia)",
+    "A1Cresult": "Sí (durante la estancia)", "max_glu_serum": "Sí (durante la estancia)",
+    "number_diagnoses": "Sí, con reservas (la codificación final puede cerrarse tras el alta)",
+    "diag_1_grupo": "Sí, con reservas (la codificación final puede cerrarse tras el alta)",
+    "diag_2_grupo": "Sí, con reservas (la codificación final puede cerrarse tras el alta)",
+    "diag_3_grupo": "Sí, con reservas (la codificación final puede cerrarse tras el alta)",
+}
+
+
 def tipos(columnas):
     """Reparte una lista de columnas en (edad, recuentos asimétricos, numéricas, categóricas)."""
     columnas = list(columnas)

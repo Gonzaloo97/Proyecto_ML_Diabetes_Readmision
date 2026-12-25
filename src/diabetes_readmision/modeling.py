@@ -7,7 +7,10 @@ Protocolo (acordado con el profesor):
 - Validación: `StratifiedGroupKFold` por `patient_nbr`, 5 folds x 5 semillas
   (25 evaluaciones) sobre el 80 % restante.
 - Todo el preprocesado va dentro de un `Pipeline`, así que se ajusta solo con
-  el train de cada fold (sin fuga).
+  el train de cada fold (sin fuga). Esto incluye la agrupación de categorías
+  raras: el dataset de modelado se genera con
+  `cargar_dataset_modelado`, que NO agrupa raras, y la agrupación la hace
+  `AgrupadorRaras` dentro del pipeline.
 """
 
 from __future__ import annotations
@@ -24,13 +27,30 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, OrdinalEncoder, StandardScaler
 
 from diabetes_readmision import variables as V
+from diabetes_readmision.cleaning import COLUMNAS_CATEGORICAS_PARA_AGRUPAR_RARAS as COLUMNAS_RARAS
 
 SEMILLA_TEST = 2026
 SEMILLAS_CV = (0, 1, 2, 3, 4)
 N_FOLDS = 5
+
+# ---------------------------------------------------------------------------
+# Datos
+# ---------------------------------------------------------------------------
+
+
+def cargar_dataset_modelado(ruta_csv: str, ruta_ids: str) -> pd.DataFrame:
+    """Dataset limpio para MODELAR: el mismo pipeline de limpieza que el EDA,
+    pero sin la agrupación de categorías raras por frecuencia (umbral 0 %),
+    que pasa al pipeline de cada fold para no usar frecuencias del test.
+    Siguen aplicándose los pasos que no dependen de frecuencias: NaN ->
+    "Desconocida" y la fusión de "Other" con "Otras"."""
+    from diabetes_readmision.cleaning import cargar_mapas_ids, limpiar_dataset
+    return limpiar_dataset(pd.read_csv(ruta_csv), cargar_mapas_ids(ruta_ids), umbral_raras_pct=0.0)
+
 
 # ---------------------------------------------------------------------------
 # Splits
@@ -65,9 +85,45 @@ def folds_cv(train: pd.DataFrame, semillas=SEMILLAS_CV, n_folds: int = N_FOLDS):
 # ---------------------------------------------------------------------------
 
 
-def preprocesador(columnas, lineal: bool = True, min_frecuencia: int = 50) -> ColumnTransformer:
-    """ColumnTransformer para una lista de columnas.
+class AgrupadorRaras(BaseEstimator, TransformerMixin):
+    """Agrupa en "Otras" las categorías con menos del `umbral` (fracción) de
+    las filas, aprendiendo cuáles son raras SOLO con los datos de `fit`.
 
+    Sustituye al paso de `cleaning.agrupar_desconocidas_y_raras` que calculaba
+    el umbral con todo el dataset (pequeña fuga de frecuencias del test).
+    "Desconocida" nunca se agrupa. Una categoría que no aparezca en `fit`
+    (vista por primera vez en validación o test) también pasa a "Otras".
+    """
+
+    def __init__(self, columnas=COLUMNAS_RARAS, umbral: float = 0.01):
+        self.columnas = columnas
+        self.umbral = umbral
+
+    def fit(self, X, y=None):
+        self.cols_ = [c for c in self.columnas if c in X.columns]
+        self.frecuentes_ = {}
+        for c in self.cols_:
+            f = X[c].value_counts(normalize=True)
+            self.frecuentes_[c] = set(f[f >= self.umbral].index) | {"Desconocida"}
+        self.feature_names_in_ = np.asarray(X.columns, dtype=object)
+        return self
+
+    def transform(self, X):
+        X = X.copy()
+        for c in self.cols_:
+            X[c] = X[c].where(X[c].isin(self.frecuentes_[c]), "Otras")
+        return X
+
+    def get_feature_names_out(self, input_features=None):
+        return self.feature_names_in_
+
+
+def preprocesador(columnas, lineal: bool = True, min_frecuencia: int = 50, agrupar_raras: bool = True):
+    """Preprocesado para una lista de columnas (se ajusta dentro de cada fold).
+
+    - (opcional, por defecto) categorías raras (<1 % en el train del fold) de
+      race, payer_code, medical_specialty, admission_source_id y
+      admission_type_id -> "Otras", con `AgrupadorRaras`
     - edad -> ordinal 0..9
     - recuentos asimétricos -> log1p (solo modelos lineales)
     - numéricas -> escaladas (solo modelos lineales)
@@ -75,6 +131,29 @@ def preprocesador(columnas, lineal: bool = True, min_frecuencia: int = 50) -> Co
       en el train del fold se agrupan en una columna "infrecuente" (se calcula
       dentro del fold, sin fuga).
     """
+    ct = _column_transformer(columnas, lineal, min_frecuencia)
+    if not agrupar_raras:
+        return ct
+    return Pipeline([("raras", AgrupadorRaras()), ("ct", ct)])
+
+
+def preprocesador_ordinal(columnas):
+    """Preprocesado para el HGB con categóricas nativas: categorías raras ->
+    "Otras" (ajustado en el fold), edad ordinal, numéricas sin transformar y
+    categóricas codificadas como enteros. Devuelve (preprocesador, máscara de
+    columnas categóricas para `categorical_features`)."""
+    edad, asim, num, cat = V.tipos(columnas)
+    ct = ColumnTransformer([
+        ("edad", OrdinalEncoder(categories=[V.ORDEN_EDAD]), edad),
+        ("resto", "passthrough", asim + num),
+        ("cat", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=np.nan,
+                               encoded_missing_value=np.nan), cat),
+    ], verbose_feature_names_out=False)
+    mascara = [False] * (len(edad) + len(asim) + len(num)) + [True] * len(cat)
+    return Pipeline([("raras", AgrupadorRaras()), ("ct", ct)]), mascara
+
+
+def _column_transformer(columnas, lineal, min_frecuencia):
     edad, asim, num, cat = V.tipos(columnas)
     escala = StandardScaler() if lineal else "passthrough"
     pasos = []
@@ -164,12 +243,18 @@ def metricas_umbral(y, p, umbral: float) -> dict:
     }
 
 
-def recall_a_capacidad(y, p, capacidad: float = 0.20) -> dict:
+def recall_a_capacidad(y, p, capacidad: float = 0.20, semilla: int = 0) -> dict:
     """Si solo se puede hacer seguimiento al `capacidad` x 100 % de pacientes de
-    mayor riesgo: qué fracción de los reingresos se captura y qué precisión hay."""
+    mayor riesgo: qué fracción de los reingresos se captura y qué precisión hay.
+
+    Los empates en `p` (frecuentes en reglas como "nº de hospitalizaciones
+    previas") se rompen al azar con una semilla fija, no por el orden de las
+    filas, que haría depender el resultado de cómo está ordenado el fichero.
+    """
     y = np.asarray(y); p = np.asarray(p)
     n = int(np.ceil(capacidad * len(p)))
-    top = np.argsort(-p, kind="stable")[:n]
+    desempate = np.random.default_rng(semilla).random(len(p))
+    top = np.lexsort((desempate, -p))[:n]
     tp = y[top].sum()
     return {"capacidad": capacidad, "recall_cap": tp / y.sum(), "precision_cap": tp / n}
 

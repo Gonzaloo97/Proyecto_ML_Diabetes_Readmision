@@ -92,9 +92,40 @@ def test_recall_a_capacidad():
     assert r["recall_cap"] == pytest.approx(1 / 3) and r["precision_cap"] == pytest.approx(0.5)
 
 
+def test_recall_a_capacidad_no_depende_del_orden_de_las_filas_con_empates():
+    # 1.000 filas con la misma puntuación: el recall al 20 % debe ser ≈ 20 %
+    # aunque todos los positivos estén al principio del fichero
+    y = np.r_[np.ones(100), np.zeros(900)]
+    p = np.zeros(1000)
+    assert M.recall_a_capacidad(y, p, 0.20)["recall_cap"] == pytest.approx(0.20, abs=0.08)
+
+
+def test_agrupador_raras_aprende_solo_del_fit():
+    fit = pd.DataFrame({"race": ["A"] * 95 + ["B"] * 4 + ["Desconocida"] * 1})
+    nuevo = pd.DataFrame({"race": ["A", "B", "Desconocida", "C"]})
+    ag = M.AgrupadorRaras(columnas=["race"], umbral=0.05).fit(fit)
+    # B (4 %) es rara en el fit; C no se vio en el fit; Desconocida nunca se agrupa
+    assert ag.transform(nuevo).race.tolist() == ["A", "Otras", "Desconocida", "Otras"]
+    # Con otros datos de fit, B deja de ser rara: la decisión depende solo del fit
+    fit2 = pd.DataFrame({"race": ["A"] * 80 + ["B"] * 20})
+    assert M.AgrupadorRaras(columnas=["race"], umbral=0.05).fit(fit2).transform(nuevo).race.tolist()[1] == "B"
+
+
+def test_preprocesador_ajusta_raras_dentro_del_pipeline():
+    pre = M.preprocesador(["race", "gender"], lineal=True)
+    X = pd.DataFrame({"race": ["A"] * 995 + ["B"] * 5, "gender": ["F", "M"] * 500})  # B = 0,5 % < 1 %
+    pre.fit(X)
+    assert pre.named_steps["raras"].frecuentes_["race"] == {"A", "Desconocida"}
+
+
 def test_conjuntos_de_variables_coherentes():
     assert len(V.TODAS) == 49
     assert set(V.AL_INGRESO).isdisjoint(V.AL_ALTA)
     assert set(V.AL_INGRESO) | set(V.AL_ALTA) == set(V.TODAS)
     assert set(V.REDUCIDO) < set(V.TODAS)
     assert not set(V.EXCLUIDAS) & set(V.TODAS)
+
+
+def test_disponibilidad_documentada_para_todas_las_predictoras_sin_farmacos():
+    compacto = [c for c in V.TODAS if c not in V.BLOQUES["farmacos"]]
+    assert set(V.DISPONIBILIDAD_AL_ALTA) == set(compacto)
