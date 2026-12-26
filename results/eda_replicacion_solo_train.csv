@@ -1,0 +1,11 @@
+Estadístico del EDA que miraba el target,Solo train (ahora),Dataset completo (notebook 01)
+Tasa <30 con weight presente / ausente (%),11.81 / 11.10,"11,17 / 11,16"
+Tasa <30 con A1Cresult medido / no medido (%),9.80 / 11.39,ver notebook
+Tasa <30 con max_glu_serum medido / no medido (%),11.85 / 11.08,ver notebook
+Tasa <30 por nº encuentros previos 0/1/2/3+ (%),8.8 / 13.8 / 17.0 / 22.7,ver notebook
+V de Cramér medical_specialty,0.058,"0,058"
+V de Cramér insulin,0.041,"0,043"
+r rango-biserial number_inpatient,0.211,"0,21"
+diag_1_grupo: p chi² / V de Cramér,2.2e-22 / 0.039,p≈0 / ver notebook
+diag_2_grupo: p chi² / V de Cramér,7.7e-08 / 0.025,p≈0 / ver notebook
+diag_3_grupo: p chi² / V de Cramér,3.0e-15 / 0.033,p≈0 / ver notebook

@@ -122,13 +122,45 @@ DISPONIBILIDAD_AL_ALTA = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Fase de ingeniería de características (26-dic): ver features.py
+# ---------------------------------------------------------------------------
+
+COMPACTO = [c for c in TODAS if c not in BLOQUES["farmacos"]]  # 24 variables
+
+# Tipos de las nuevas variables (no entran en TODAS, que es el dataset limpio)
+NUEVAS_ASIMETRICAS = ["n_reingresos_precoces_previos"]
+NUEVAS_NUMERICAS = [
+    "reingreso_precoz_previo", "estancia_previa", "alta_previa_a_centro",
+    "dm_descompensacion_aguda", "n_complicaciones_cronicas_dm", "dm_no_controlada",
+    "insuficiencia_cardiaca", "enfermedad_renal_cronica", "epoc", "n_comorbilidades",
+]
+
+DISPONIBILIDAD_NUEVAS = {
+    "reingreso_precoz_previo": "Sí (ingreso): equivale a 'ingreso actual < 30 días tras el alta anterior'",
+    "n_reingresos_precoces_previos": "Sí (ingreso): ventanas de 30 días de encuentros anteriores ya cerradas",
+    "estancia_previa": "Sí (ingreso): dato de un alta anterior",
+    "alta_previa_a_centro": "Sí (ingreso): dato de un alta anterior",
+    "dm_descompensacion_aguda": "Sí, con reservas (deriva de diag_1/2/3)",
+    "n_complicaciones_cronicas_dm": "Sí, con reservas (deriva de diag_1/2/3)",
+    "dm_no_controlada": "Sí, con reservas (deriva de diag_1/2/3)",
+    "insuficiencia_cardiaca": "Sí, con reservas (deriva de diag_1/2/3)",
+    "enfermedad_renal_cronica": "Sí, con reservas (deriva de diag_1/2/3)",
+    "epoc": "Sí, con reservas (deriva de diag_1/2/3)",
+    "n_comorbilidades": "Sí, con reservas (deriva de diag_1/2/3)",
+}
+
+
 def tipos(columnas):
     """Reparte una lista de columnas en (edad, recuentos asimétricos, numéricas, categóricas)."""
     columnas = list(columnas)
+    desconocidas = [c for c in columnas if c not in TODAS and c not in NUEVAS_ASIMETRICAS + NUEVAS_NUMERICAS]
+    if desconocidas:
+        raise ValueError(f"Columnas sin tipo definido: {desconocidas}")
     return (
         [c for c in columnas if c == EDAD],
-        [c for c in columnas if c in RECUENTOS_ASIMETRICOS],
-        [c for c in columnas if c in NUMERICAS],
+        [c for c in columnas if c in RECUENTOS_ASIMETRICOS + NUEVAS_ASIMETRICAS],
+        [c for c in columnas if c in NUMERICAS + NUEVAS_NUMERICAS],
         [c for c in columnas if c in CATEGORICAS],
     )
 
