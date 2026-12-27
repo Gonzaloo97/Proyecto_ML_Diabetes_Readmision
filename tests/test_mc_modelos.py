@@ -61,3 +61,21 @@ def test_catboost_se_reconoce_como_clasificador_para_el_scorer():
     X, y = _datos()
     s = get_scorer("average_precision")(pipe.fit(X, y), X, y)
     assert 0 <= s <= 1
+
+
+def test_smotenc_cuidado_solo_en_fit_y_registros_coherentes():
+    import ur_modelos as U
+    X, y = _datos(400)
+    y = np.r_[np.ones(60, int), np.zeros(340, int)]
+    X = X.copy(); X["A1Cresult"] = np.where(np.arange(400) % 3 == 0, "No medido", ">8")
+    X["a1cresult_medido"] = (X["A1Cresult"] != "No medido").astype(int)
+    X["max_glu_serum"] = "No medido"; X["max_glu_serum_medido"] = 0
+    Xn = U.FormatoNativo(U.COLS).fit_transform(X)
+    Xr, yr = U.SMOTENCCuidado(random_state=0).fit_resample(Xn, y)
+    assert yr.mean() == 0.5 and list(Xr.columns) == U.COLS
+    assert ((Xr.A1Cresult != "No medido").astype(int) == Xr.a1cresult_medido).all()
+    for c in U.ENTERAS:
+        assert (Xr[c] == Xr[c].round()).all() and Xr[c].between(Xn[c].min(), Xn[c].max()).all()
+    # en predicción la pipeline no remuestrea: misma nº de filas
+    pipe = U.xgboost(0, "smotenc", n_estimators=5).fit(X, y)
+    assert pipe.predict_proba(X).shape == (400, 2)

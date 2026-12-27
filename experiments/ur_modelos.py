@@ -44,10 +44,53 @@ class Redondeo(BaseEstimator, TransformerMixin):
         return X
 
 
-def smotenc(semilla):
+def smotenc(semilla, ratio="auto"):
+    """SMOTENC 'ingenuo' (implementación por defecto de imblearn): continuas SIN
+    escalar al buscar vecinos e indicadores *_medido tratados como categóricas
+    independientes. Se conserva solo como diagnóstico."""
     from imblearn.over_sampling import SMOTENC
-    return SMOTENC(categorical_features=CATEGORICAS_SMOTENC, sampling_strategy="auto",
+    return SMOTENC(categorical_features=CATEGORICAS_SMOTENC, sampling_strategy=ratio,
                    k_neighbors=5, random_state=semilla)
+
+
+DERIVADAS = {"a1cresult_medido": "A1Cresult", "max_glu_serum_medido": "max_glu_serum"}
+
+
+class SMOTENCCuidado(BaseEstimator):
+    """SMOTENC con las decisiones de preprocesado revisadas:
+    1. Continuas (edad ordinal, recuentos, numéricas) estandarizadas con media y
+       desviación del train del fold para buscar vecinos e interpolar; después
+       se deshace el escalado. (imblearn usa las continuas sin escalar, y las de
+       más rango dominaban la distancia.)
+    2. Los indicadores *_medido no se sintetizan: se recalculan a partir de su
+       categoría (A1Cresult / max_glu_serum != "No medido"), así nunca hay
+       registros incoherentes.
+    3. Redondeo estocástico de enteros (sube con probabilidad igual a la parte
+       decimal): conserva la media en esperanza; recorte al rango del fold.
+    Solo actúa en fit_resample (dentro del train del fold)."""
+
+    def __init__(self, ratio="auto", k_neighbors=5, random_state=0):
+        self.ratio = ratio; self.k_neighbors = k_neighbors; self.random_state = random_state
+
+    def fit_resample(self, X, y):
+        from imblearn.over_sampling import SMOTENC
+        X = X.drop(columns=list(DERIVADAS))
+        cont = [c for c in ENTERAS]
+        mu, sd = X[cont].mean(), X[cont].std().replace(0, 1)
+        lo, hi = X[cont].min(), X[cont].max()
+        Xs = X.copy(); Xs[cont] = (X[cont] - mu) / sd
+        sm = SMOTENC(categorical_features=NOMINALES, sampling_strategy=self.ratio,
+                     k_neighbors=self.k_neighbors, random_state=self.random_state)
+        Xr, yr = sm.fit_resample(Xs, y)
+        Xr = Xr.copy()
+        v = Xr[cont] * sd + mu
+        rng = np.random.default_rng(self.random_state)
+        piso = np.floor(v)
+        v = piso + (rng.random(v.shape) < (v - piso))
+        Xr[cont] = v.clip(lo, hi, axis=1).astype(int)
+        for ind, cat in DERIVADAS.items():
+            Xr[ind] = (Xr[cat] != "No medido").astype(int)
+        return Xr[[c for c in COLS]], yr
 
 
 def onehot_nativo(min_frecuencia=50):
@@ -59,10 +102,13 @@ def onehot_nativo(min_frecuencia=50):
         remainder="passthrough", verbose_feature_names_out=False)
 
 
-def _base(semilla, con_smotenc):
+def _base(semilla, con_smotenc, ratio="auto"):
+    """con_smotenc: False | 'ingenuo' (diagnóstico) | True/'cuidado' (el evaluado)."""
     pasos = [("raras", M.AgrupadorRaras()), ("nativo", FormatoNativo(COLS))]
-    if con_smotenc:
-        pasos += [("smotenc", smotenc(semilla)), ("redondeo", Redondeo())]
+    if con_smotenc == "ingenuo":
+        pasos += [("smotenc", smotenc(semilla, ratio)), ("redondeo", Redondeo())]
+    elif con_smotenc:
+        pasos += [("smotenc", SMOTENCCuidado(ratio=ratio, random_state=semilla))]
     return pasos
 
 
@@ -72,8 +118,8 @@ CATBOOST_OPT = dict(depth=7, iterations=922, l2_leaf_reg=5.453489294234646,
                     learning_rate=0.053617305417345835, one_hot_max_size=2)
 
 
-def catboost_nativo(semilla, smote=False, n_jobs=2):
-    return PipelineImb(_base(semilla, smote) + [("m", CatBoostNativo(random_seed=semilla, thread_count=n_jobs, **CATBOOST_OPT))])
+def catboost_nativo(semilla, smote=False, n_jobs=2, ratio="auto"):
+    return PipelineImb(_base(semilla, smote, ratio) + [("m", CatBoostNativo(random_seed=semilla, thread_count=n_jobs, **CATBOOST_OPT))])
 
 
 def catboost_onehot_interno(semilla, n_jobs=2):
@@ -118,7 +164,9 @@ class PesoClasePositiva(BaseEstimator):
 
 
 def xgboost(semilla, estrategia="ninguna", n_jobs=2, **params):
-    """estrategia: 'ninguna' | 'peso' (scale_pos_weight calculado en el fold) | 'smotenc'."""
+    """estrategia: 'ninguna' | 'peso' (scale_pos_weight calculado en el fold) |
+    'smotenc' (1:1, implementación cuidada) | 'smotenc30' (minoría = 0,3 x mayoría) |
+    'smotenc_ingenuo' (diagnóstico)."""
     from xgboost import XGBClassifier
 
     class XGBFold(XGBClassifier):
@@ -133,4 +181,5 @@ def xgboost(semilla, estrategia="ninguna", n_jobs=2, **params):
 
     p = dict(XGB_AFRIDI); p.update(params)
     m = XGBFold(**p, tree_method="hist", random_state=semilla, n_jobs=n_jobs, eval_metric="logloss")
-    return PipelineImb(_base(semilla, estrategia == "smotenc") + [("ohe", onehot_nativo()), ("m", m)])
+    modo = {"smotenc": (True, "auto"), "smotenc30": (True, 0.3), "smotenc_ingenuo": ("ingenuo", "auto")}.get(estrategia, (False, "auto"))
+    return PipelineImb(_base(semilla, modo[0], modo[1]) + [("ohe", onehot_nativo()), ("m", m)])

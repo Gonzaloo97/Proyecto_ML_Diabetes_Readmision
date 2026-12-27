@@ -1,0 +1,14 @@
+,ingenuo,cuidado
+media number_inpatient (real+ 1.22),0.89,1.19
+media n_encuentros_previos (real+ 1.19),0.89,1.17
+media number_emergency (real+ 0.34),0.17,0.3
+media time_in_hospital (real+ 4.81),4.42,4.74
+media num_lab_procedures (real+ 44.61),44.22,44.57
+media age (real+ 6.16),5.89,6.2
+VT discharge_disposition_id,0.164,0.136
+VT medical_specialty,0.236,0.16
+VT payer_code,0.177,0.155
+VT diag_1_grupo,0.137,0.12
+incoherentes A1C %,1.63,0.0
+incoherentes glucosa %,0.56,0.0
+AUC real vs sintética,0.886,0.811
