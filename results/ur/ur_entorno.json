@@ -1,0 +1,9 @@
+{
+  "python": "3.13.18",
+  "scikit-learn": "1.9.1",
+  "catboost": "1.2.10",
+  "xgboost": "3.5.0",
+  "imbalanced-learn": "0.14.2",
+  "pandas": "3.0.5",
+  "numpy": "2.5.3"
+}
