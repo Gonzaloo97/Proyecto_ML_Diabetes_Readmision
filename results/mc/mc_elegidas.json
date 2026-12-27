@@ -1,0 +1,49 @@
+{
+  "EBM_i0": {
+    "params": {
+      "learning_rate": 0.006204555733744681,
+      "max_bins": 1024,
+      "max_leaves": 2,
+      "max_rounds": 4239,
+      "min_samples_leaf": 50,
+      "smoothing_rounds": 0
+    },
+    "ap_busqueda": 0.21124038173423068,
+    "minutos": 8.00886914730072
+  },
+  "EBM_i3": {
+    "params": {
+      "learning_rate": 0.006204555733744681,
+      "max_bins": 1024,
+      "max_leaves": 2,
+      "max_rounds": 4239,
+      "min_samples_leaf": 50,
+      "smoothing_rounds": 0
+    },
+    "ap_busqueda": 0.21302068742994854,
+    "minutos": 9.774622909228007
+  },
+  "EBM_i10": {
+    "params": {
+      "learning_rate": 0.006204555733744681,
+      "max_bins": 1024,
+      "max_leaves": 2,
+      "max_rounds": 4239,
+      "min_samples_leaf": 50,
+      "smoothing_rounds": 0
+    },
+    "ap_busqueda": 0.21261001672742297,
+    "minutos": 20.75951073964437
+  },
+  "CatBoost": {
+    "params": {
+      "depth": 7,
+      "iterations": 922,
+      "l2_leaf_reg": 5.453489294234646,
+      "learning_rate": 0.053617305417345835,
+      "one_hot_max_size": 2
+    },
+    "ap_busqueda": 0.23852519990335228,
+    "minutos": 33.815046560764316
+  }
+}

@@ -1,5 +1,7 @@
 # Propuesta: última comparación de modelos (pendiente de aprobación)
 
+> **Ejecutada el 27-dic-2026** con EBM y CatBoost (XGBoost y LightGBM descartados por decisión del proyecto). Resultados en `comparacion_modelos_final.md`.
+
 Estado: **propuesta, no ejecutada.** Candidato principal provisional: HGB
 optimizado con el conjunto compacto (24 variables), AP = 0,2312 ± 0,0105 en
 los 25 folds. Test sin consultar.
