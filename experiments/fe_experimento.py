@@ -58,6 +58,9 @@ def plan():
 
 
 def evaluar(train, folds, cache_csv=None):
+    # list(): un generador se agotaría tras la primera configuración
+    folds = list(folds)
+    assert len(folds) == len(C.SEMILLAS) * M.N_FOLDS, f"se esperaban 25 folds, hay {len(folds)}"
     y = train[V.TARGET].to_numpy()
     sets = conjuntos()
     hechos = pd.read_csv(cache_csv) if cache_csv and os.path.exists(cache_csv) else pd.DataFrame()
@@ -83,6 +86,8 @@ def evaluar(train, folds, cache_csv=None):
             filas.append(r)
             if cache_csv:
                 pd.DataFrame(filas).to_csv(cache_csv, index=False)
+        n_ok = sum(1 for r in filas if r["modelo"] == modelo and r["conjunto"] == nombre)
+        assert n_ok == len(folds), f"{modelo}/{nombre}: {n_ok} folds evaluados de {len(folds)}"
         print(f"{modelo:8s} {nombre:28s} AP={pd.DataFrame(filas).query('modelo==@modelo and conjunto==@nombre').pr_auc.mean():.4f}", flush=True)
     return pd.DataFrame(filas)
 
@@ -130,7 +135,7 @@ def cargar_train(ruta_raw):
 if __name__ == "__main__":
     ruta_raw, salida = sys.argv[1], sys.argv[2]
     train = cargar_train(ruta_raw)
-    folds = M.folds_cv(train)
+    folds = list(M.folds_cv(train, semillas=C.SEMILLAS))
     cv = evaluar(train, folds, os.path.join(salida, "fe_cv_25folds.csv"))
     res, de = resumir(cv)
     res.to_csv(os.path.join(salida, "fe_resumen.csv")); de.to_csv(os.path.join(salida, "fe_deltas.csv"), index=False)

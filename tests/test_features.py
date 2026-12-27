@@ -49,3 +49,28 @@ def test_nuevas_tienen_tipo_y_disponibilidad():
     assert set(V.DISPONIBILIDAD_NUEVAS) == set(F.NUEVAS)
     e, a, n, c = V.tipos(V.COMPACTO + F.NUEVAS)
     assert len(e) + len(a) + len(n) + len(c) == 24 + len(F.NUEVAS)
+
+
+def test_experimento_acepta_generador_de_folds(monkeypatch):
+    """Regresión: evaluar() recibía un generador y solo evaluaba la 1.ª configuración."""
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
+    import fe_experimento as FE
+    rng = np.random.default_rng(0)
+    n = 400
+    df = pd.DataFrame({c: rng.integers(0, 3, n) for c in V.RECUENTOS_ASIMETRICOS + V.NUMERICAS})
+    df["age"] = rng.choice(V.ORDEN_EDAD, n)
+    for c in V.CATEGORICAS:
+        df[c] = rng.choice(["a", "b"], n)
+    for c in F.NUEVAS:
+        df[c] = rng.integers(0, 2, n)
+    df[V.TARGET] = rng.integers(0, 2, n)
+    df[V.GRUPO] = np.arange(n) // 2
+    monkeypatch.setattr(FE, "plan", lambda: [("LR", "compacto"), ("LR", "enriquecido")])
+    def gen():
+        for s in (0, 1, 2, 3, 4):
+            for k in range(5):
+                idx = rng.permutation(n)
+                yield s, k, idx[:300], idx[300:]
+    cv = FE.evaluar(df, gen())
+    assert cv.groupby("conjunto").size().tolist() == [25, 25]

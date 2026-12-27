@@ -11,7 +11,8 @@ Reproducir: `python experiments/fe_experimento.py <carpeta con diabetic_data.csv
 ## 1. ¿Es `encounter_id` un orden cronológico fiable?
 
 El dataset no tiene fechas. Se comprobó la hipótesis en los pares de encuentros
-consecutivos de un mismo paciente (24.162 pares de train), comparando con un
+consecutivos de un mismo paciente (24.162 pares de train, contados sobre el
+CSV en crudo, ver sección 6), comparando con un
 orden aleatorio dentro de cada paciente (`results/fe_verificacion_orden_encounter_id.csv`):
 
 | Comprobación | Orden por `encounter_id` | Orden aleatorio |
@@ -144,3 +145,37 @@ frase; (ii) citar esta replicación en solo train como evidencia de que no
 cambia ninguna decisión; (iii) mantener la evaluación en test única y al
 final, con el modelo y el umbral congelados antes; (iv) como buena práctica
 para el futuro: separar el test antes de cualquier EDA que mire el target.
+
+## 6. Verificaciones de cierre (27-dic)
+
+**Reproducibilidad desde cero.** `experiments/fe_experimento.py` se volvió a
+ejecutar en un proceso nuevo, regenerando los folds con `folds_cv` y sin
+ninguna caché (31,6 min). Resultado: las 375 filas (15 configuraciones × 25
+folds) coinciden exactamente con las guardadas, con diferencia máxima 0 en AP,
+ROC-AUC, AP de train, recall y precisión al 20 %, Brier, pendiente y ECE
+(`results/fe_reproducibilidad.csv`). Solo cambian los tiempos de entrenamiento.
+
+**Fallo encontrado y corregido.** El primer intento de reejecución falló:
+`__main__` pasaba a `evaluar()` el generador de `folds_cv`, que se agotaba
+tras la primera configuración. Los resultados guardados no estaban afectados,
+porque en la ejecución original se pasó la lista de folds; el script, ejecutado
+tal cual, no los habría reproducido. Ahora `evaluar()` convierte los folds a
+lista, comprueba que hay 25 y que cada configuración evalúa los 25, y un test
+de regresión lo cubre (63 tests).
+
+**Cobertura.** Las 15 configuraciones tienen sus 25 folds: LR y HGB optimizado
+en los 6 conjuntos, y HGB original en los 3 principales, como se pre-registró.
+
+**Pares de encuentros: 24.162 frente a 23.458** (`results/fe_conciliacion_pares.csv`).
+
+| Base | Encuentros | Pacientes | Pares consecutivos |
+|---|---|---|---|
+| CSV en crudo, pacientes de train | 81.707 | 57.545 | 24.162 |
+| Dataset limpio de train | 79.472 | 56.014 | 23.458 |
+
+La verificación de la sección 1 y las variables de trayectoria usan el CSV en
+crudo, antes de las exclusiones, a propósito: el historial de un paciente debe
+incluir también los encuentros que luego se excluyen. La limpieza quita 2.235
+encuentros de train (2.232 por fallecimiento u hospicio y 3 por `gender`
+inválido). Con ello desaparecen por completo 1.531 pacientes, y se pierden 704
+pares (2.235 − 1.531).

@@ -1,0 +1,3 @@
+conjunto,encuentros,pacientes,pares_consecutivos
+crudo (antes de exclusiones),81707,57545,24162
+limpio (dataset de modelado),79472,56014,23458
