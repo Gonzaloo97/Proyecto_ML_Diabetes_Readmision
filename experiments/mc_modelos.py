@@ -65,10 +65,36 @@ def ebm(columnas, semilla=0, n_jobs=2, **params):
     return pipeline_nativo(m, columnas)
 
 
+class CatBoostNativo(ClassifierMixin, BaseEstimator):
+    """Envoltorio clonable por scikit-learn (CatBoostClassifier con `cat_features`
+    no lo es). Crea el modelo en `fit`; las categóricas son las columnas de texto
+    que recibe. Entrena exactamente `iterations` árboles: sin eval_set,
+    sin use_best_model y sin detector de sobreajuste."""
+
+    def __init__(self, depth=6, learning_rate=0.05, iterations=800, l2_leaf_reg=3.0,
+                 one_hot_max_size=2, random_seed=0, thread_count=2):
+        self.depth = depth; self.learning_rate = learning_rate; self.iterations = iterations
+        self.l2_leaf_reg = l2_leaf_reg; self.one_hot_max_size = one_hot_max_size
+        self.random_seed = random_seed; self.thread_count = thread_count
+
+    def fit(self, X, y):
+        from catboost import CatBoostClassifier
+        cat = [c for c in X.columns if not pd.api.types.is_numeric_dtype(X[c])]
+        self.modelo_ = CatBoostClassifier(
+            depth=self.depth, learning_rate=self.learning_rate, iterations=self.iterations,
+            l2_leaf_reg=self.l2_leaf_reg, one_hot_max_size=self.one_hot_max_size,
+            random_seed=self.random_seed, thread_count=self.thread_count, cat_features=cat,
+            loss_function="Logloss", use_best_model=False, verbose=0, allow_writing_files=False)
+        self.modelo_.fit(X, np.asarray(y))  # sin eval_set: validación nunca vista
+        self.classes_ = self.modelo_.classes_
+        return self
+
+    def predict_proba(self, X):
+        return self.modelo_.predict_proba(X)
+
+    def predict(self, X):
+        return self.modelo_.predict(X)
+
+
 def catboost(columnas, semilla=0, n_jobs=2, **params):
-    from catboost import CatBoostClassifier
-    _, _, _, cat = V.tipos(columnas)
-    m = CatBoostClassifier(cat_features=cat, random_seed=semilla, thread_count=n_jobs,
-                           verbose=0, allow_writing_files=False, loss_function="Logloss",
-                           use_best_model=False, **params)
-    return pipeline_nativo(m, columnas)
+    return pipeline_nativo(CatBoostNativo(random_seed=semilla, thread_count=n_jobs, **params), columnas)
