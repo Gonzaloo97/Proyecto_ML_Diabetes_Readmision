@@ -1,0 +1,12 @@
+Salida impresa de la celda 19 del registro de Claude Science (25-dic-2026), copiada literalmente.
+Código: experiments/2_auditoria_optimizacion/registro_celdas.py (Celda 19). No se guardó ningún CSV de esta auditoría.
+
+1) Identificadores únicos: True | pacientes train∩test: 0
+   máx. pacientes compartidos train/val en un fold: 0 | cada fila valida 1 vez por semilla: True
+2) AUC univariante (en train, optimista para categóricas) — top 6: {'number_inpatient': 0.606, 'n_encuentros_previos': 0.59, 'discharge_disposition_id': 0.574, 'time_in_hospital': 0.549, 'num_medications': 0.543, 'number_diagnoses': 0.542} | máximo: 0.606
+3) LR con etiquetas barajadas: PR-AUC 0.1063 (tasa base 0.1139), ROC-AUC 0.4681
+3) HGB con etiquetas barajadas: PR-AUC 0.1200 (tasa base 0.1139), ROC-AUC 0.5163
+4) Validación adversarial train vs test: ROC-AUC 0.5019
+5) Categorías que cambiarían de 'rara' a 'no rara' (o al revés) si el 1 % se calculase solo con train: {'payer_code': {'solo_con_todo': ['FR'], 'solo_con_train': []}, 'medical_specialty': {'solo_con_todo': ['Neurophysiology', 'SportsMedicine', 'Surgery-PlasticwithinHeadandNeck'], 'solo_con_train': []}, 'admission_source_id': {'solo_con_todo': ['Transfer from Ambulatory Surgery Center'], 'solo_con_train': []}}
+6) HGB: iteraciones elegidas por early stopping: 86 | validation_fraction 0.1
+tiempo 11 s
