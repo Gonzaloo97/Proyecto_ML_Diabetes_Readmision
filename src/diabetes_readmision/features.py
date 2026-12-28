@@ -1,7 +1,7 @@
 """Ingeniería de características de la fase controlada (26-dic).
 
 Tres grupos, definidos ANTES de evaluarlos (ver
-``experiments/fe_config.py`` para la regla de decisión pre-registrada):
+``experiments/3_caracteristicas/config_caracteristicas.py`` para la regla de decisión pre-registrada):
 
 1. TRAYECTORIA (historial del paciente dentro del dataset)
    Se calculan sobre el CSV en crudo, antes de cualquier exclusión, con los

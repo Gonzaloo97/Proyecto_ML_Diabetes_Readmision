@@ -5,12 +5,11 @@ import pandas as pd
 import pytest
 from sklearn.base import clone
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
 from diabetes_readmision import variables as V
 
 catboost = pytest.importorskip("catboost")
 pytest.importorskip("interpret")
-import mc_modelos as MM
+import diabetes_readmision.modelos as MM
 
 
 def _datos(n=300, semilla=0):
@@ -64,7 +63,7 @@ def test_catboost_se_reconoce_como_clasificador_para_el_scorer():
 
 
 def test_smotenc_cuidado_solo_en_fit_y_registros_coherentes():
-    import ur_modelos as U
+    import diabetes_readmision.modelos as U
     X, y = _datos(400)
     y = np.r_[np.ones(60, int), np.zeros(340, int)]
     X = X.copy(); X["A1Cresult"] = np.where(np.arange(400) % 3 == 0, "No medido", ">8")

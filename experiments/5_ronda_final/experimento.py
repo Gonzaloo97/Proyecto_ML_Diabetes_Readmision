@@ -1,20 +1,21 @@
 """Última ronda: ablación de CatBoost, XGBoost (Afridi et al.) y SMOTENC.
 
-Uso: python experiments/ur_experimento.py RUTA_RAW SALIDA
-Evalúa ur_config.EVALUAR en los 25 folds; lanza la búsqueda acotada de XGBoost
+Uso: python experiments/5_ronda_final/experimento.py RUTA_RAW SALIDA
+Evalúa config_ronda_final.EVALUAR en los 25 folds; lanza la búsqueda acotada de XGBoost
 si se cumple el umbral pre-registrado; resume frente a CatBoost nativo
-(results/mc/mc_cv_25folds.csv) y comprueba la reproducibilidad en 2 folds.
+(results/4_ebm_catboost/mc_cv_25folds.csv) y comprueba la reproducibilidad en 2 folds.
 """
 import json, os, sys, time
 import numpy as np, pandas as pd
 from sklearn.model_selection import RandomizedSearchCV, StratifiedGroupKFold
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(RAIZ, "src")); sys.path.insert(0, os.path.join(RAIZ, "experiments"))
+CARPETA = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(os.path.dirname(CARPETA))
+sys.path.insert(0, os.path.join(RAIZ, "src")); sys.path.insert(0, CARPETA)
 import diabetes_readmision.variables as V, diabetes_readmision.modeling as M
-import ur_config as C, ur_modelos as U
-from fe_experimento import pendiente_calibracion, ece
-from mc_experimento import cargar_train
+import diabetes_readmision.modelos as U   # aquí se definen CatBoost, XGBoost y SMOTENC
+from diabetes_readmision.modeling import pendiente_calibracion, ece, cargar_train
+import config_ronda_final as C   # pre-registro de esta fase (misma carpeta)
 
 
 def fila(nombre, pipe_fabrica, train, y, s, k, itr, iva):
@@ -63,8 +64,8 @@ def buscar_xgb(train, salida, estrategia):
 
 def resumir(salida):
     ur = pd.read_csv(os.path.join(salida, "ur_cv_25folds.csv"))
-    mc = pd.read_csv(os.path.join(RAIZ, "results", "mc", "mc_cv_25folds.csv"))
-    fe = pd.read_csv(os.path.join(RAIZ, "results", "fe_cv_25folds.csv"))
+    mc = pd.read_csv(os.path.join(RAIZ, "results", "4_ebm_catboost", "mc_cv_25folds.csv"))
+    fe = pd.read_csv(os.path.join(RAIZ, "results", "3_caracteristicas", "fe_cv_25folds.csv"))
     ref = fe[((fe.modelo == "HGB") | (fe.modelo == "LR")) & (fe.conjunto == "compacto")
              | ((fe.modelo == "LR") & (fe.conjunto == "enriquecido"))].copy()
     ref["modelo"] = ref.modelo.where(ref.conjunto == "compacto", "LR_enriquecida")

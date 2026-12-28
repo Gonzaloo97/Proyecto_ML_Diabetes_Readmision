@@ -54,8 +54,10 @@ def test_nuevas_tienen_tipo_y_disponibilidad():
 def test_experimento_acepta_generador_de_folds(monkeypatch):
     """Regresión: evaluar() recibía un generador y solo evaluaba la 1.ª configuración."""
     import sys, os
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
-    import fe_experimento as FE
+    import importlib.util
+    ruta = os.path.join(os.path.dirname(__file__), "..", "experiments", "3_caracteristicas", "experimento.py")
+    spec = importlib.util.spec_from_file_location("experimento_fase3", ruta)
+    FE = importlib.util.module_from_spec(spec); spec.loader.exec_module(FE)
     rng = np.random.default_rng(0)
     n = 400
     df = pd.DataFrame({c: rng.integers(0, 3, n) for c in V.RECUENTOS_ASIMETRICOS + V.NUMERICAS})

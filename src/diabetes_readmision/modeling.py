@@ -16,6 +16,7 @@ Protocolo (acordado con el profesor):
 from __future__ import annotations
 
 import numpy as np
+from sklearn.linear_model import LogisticRegression as _LR
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import (
@@ -261,3 +262,34 @@ def recall_a_capacidad(y, p, capacidad: float = 0.20, semilla: int = 0) -> dict:
 
 def brier(y, p) -> float:
     return brier_score_loss(y, p)
+
+
+# ---------------------------------------------------------------------------
+# Calibración (movidas aquí desde experiments/3_caracteristicas sin cambios)
+# ---------------------------------------------------------------------------
+# pendiente_calibracion: pendiente de una regresión logística de y sobre el
+#   logit de p. 1 = bien calibrado; < 1 = probabilidades demasiado extremas;
+#   > 1 = demasiado comprimidas.
+# ece: error de calibración esperado. Ordena las predicciones, las parte en 10
+#   grupos de igual tamaño y promedia |media de p - tasa real| en cada grupo.
+
+def pendiente_calibracion(y, p):
+    z = np.log(np.clip(p, 1e-6, 1 - 1e-6) / (1 - np.clip(p, 1e-6, 1 - 1e-6)))
+    return _LR(C=1e6, max_iter=1000).fit(z.reshape(-1, 1), y).coef_[0, 0]
+
+
+def ece(y, p, n=10):
+    """ECE con 10 intervalos de igual frecuencia."""
+    bins = np.array_split(np.argsort(p), n)
+    return sum(len(b) / len(p) * abs(p[b].mean() - y[b].mean()) for b in bins)
+
+
+
+# ---------------------------------------------------------------------------
+# Carga del conjunto de desarrollo (train), movida desde experiments/4_ebm_catboost
+# ---------------------------------------------------------------------------
+
+def cargar_train(ruta_raw):
+    limpio = cargar_dataset_modelado(f"{ruta_raw}/diabetic_data.csv", f"{ruta_raw}/IDS_mapping.csv")
+    train, _ = dividir(limpio, separar_test(limpio))  # el test no se vuelve a tocar
+    return train

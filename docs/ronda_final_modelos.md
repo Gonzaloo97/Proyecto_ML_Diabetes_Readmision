@@ -4,9 +4,9 @@ Ablación de la codificación de CatBoost, XGBoost con la configuración de
 Afridi et al. (2026) y SMOTENC. Solo desarrollo (train), conjunto compacto
 (24 variables), los mismos 25 folds agrupados por paciente y las mismas
 métricas. **Test sin consultar.** Configuración y reglas en
-`experiments/ur_config.py`, versionadas antes de ejecutar (commit `a92f699`).
-Reproducir: `python experiments/ur_experimento.py <carpeta raw> results/ur`
-(≈ 60 min en 2 núcleos). Entorno de ejecución: `results/ur/ur_entorno.json`
+`experiments/5_ronda_final/config_ronda_final.py`, versionadas antes de ejecutar (commit `a92f699`).
+Reproducir: `python experiments/5_ronda_final/experimento.py <carpeta raw> results/5_ronda_final`
+(≈ 60 min en 2 núcleos). Entorno de ejecución: `results/5_ronda_final/ur_entorno.json`
 (Python 3.13, scikit-learn 1.9.1, catboost 1.2.10, xgboost 3.5.0,
 imbalanced-learn 0.14.2).
 
@@ -32,7 +32,7 @@ imbalanced-learn 0.14.2 **no escala las variables continuas** al buscar
 vecinos: `num_lab_procedures` (0–132) dominaba la distancia y
 `number_inpatient`, la más predictiva, apenas contaba. Además, los indicadores
 `*_medido` se sintetizaban por separado de su categoría. La versión evaluada
-(`SMOTENCCuidado`, en `experiments/ur_modelos.py`):
+(`SMOTENCCuidado`, en `src/diabetes_readmision/modelos.py`):
 
 1. estandariza las continuas con media y desviación del train del fold, y
    deshace el escalado después;
@@ -42,7 +42,7 @@ vecinos: `num_lab_procedures` (0–132) dominaba la distancia y
    estocástica (conserva la media) y los recorta al rango del fold;
 4. actúa solo en `fit` (pipeline de imblearn), nunca al predecir.
 
-Diagnóstico en el fold piloto (`results/ur/ur_diagnostico_smotenc.csv`):
+Diagnóstico en el fold piloto (`results/5_ronda_final/ur_diagnostico_smotenc.csv`):
 
 | Comprobación | SMOTENC por defecto | Revisado |
 |---|---|---|
@@ -78,13 +78,13 @@ reales.
 | XGBoost + SMOTENC 1:1 | 0,1592 ± 0,006 | 0,598 | 0,303 | 0,173 | 0,41 | 0,287 | 0,020 | 6,2 s |
 | XGBoost + SMOTENC por defecto (diagnóstico) | 0,1395 ± 0,003 | 0,568 | 0,267 | 0,152 | 0,26 | 0,252 | 0,012 | 6,3 s |
 
-`results/ur/comparacion_global.csv`, `results/ur/ur_deltas.csv`.
+`results/5_ronda_final/comparacion_global.csv`, `results/5_ronda_final/ur_deltas.csv`.
 
 ![Comparación global frente a CatBoost nativo](../figures/fig_ur_comparacion_global.png)
 
 **Reproducibilidad:** dos folds de cada variante nueva (semilla 0 fold 0 y
 semilla 3 fold 2) reentrenados en un proceso nuevo dan la misma AP, con
-diferencias ≤ 10⁻¹⁶ (`results/ur/ur_reproducibilidad.csv`).
+diferencias ≤ 10⁻¹⁶ (`results/5_ronda_final/ur_reproducibilidad.csv`).
 
 ## Resultados por pregunta
 

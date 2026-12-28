@@ -3,9 +3,9 @@
 Todo se ha hecho **solo con train** (79.472 encuentros, 56.014 pacientes) y
 con los mismos 25 folds (5 semillas × 5 folds, agrupados por paciente) que el
 resto del proyecto. El test no se ha consultado. La regla de decisión se fijó
-antes de ejecutar los experimentos (`experiments/fe_config.py`).
+antes de ejecutar los experimentos (`experiments/3_caracteristicas/config_caracteristicas.py`).
 
-Reproducir: `python experiments/fe_experimento.py <carpeta con diabetic_data.csv e IDS_mapping.csv> results/`
+Reproducir: `python experiments/3_caracteristicas/experimento.py <carpeta con diabetic_data.csv e IDS_mapping.csv> results/`
 (≈ 31 min en 2 núcleos). Tests: `pytest` (62 tests).
 
 ## 1. ¿Es `encounter_id` un orden cronológico fiable?
@@ -13,7 +13,7 @@ Reproducir: `python experiments/fe_experimento.py <carpeta con diabetic_data.csv
 El dataset no tiene fechas. Se comprobó la hipótesis en los pares de encuentros
 consecutivos de un mismo paciente (24.162 pares de train, contados sobre el
 CSV en crudo, ver sección 6), comparando con un
-orden aleatorio dentro de cada paciente (`results/fe_verificacion_orden_encounter_id.csv`):
+orden aleatorio dentro de cada paciente (`results/3_caracteristicas/fe_verificacion_orden_encounter_id.csv`):
 
 | Comprobación | Orden por `encounter_id` | Orden aleatorio |
 |---|---|---|
@@ -76,7 +76,7 @@ fue precisamente la fuga corregida en el EDA.
 | | completo | 49 | 0,2084 | 0,663 | 0,378 | 0,96 | 0,0079 | 0,007 | 2,7 s |
 | | enriquecido | 35 | 0,2119 | 0,665 | 0,383 | 0,96 | 0,0078 | 0,006 | 1,3 s |
 
-Diferencias pareadas frente al compacto (`results/fe_deltas.csv`):
+Diferencias pareadas frente al compacto (`results/3_caracteristicas/fe_deltas.csv`):
 
 | Conjunto | HGB ΔAP (folds que mejora) | Regla pre-registrada | LR ΔAP (folds que mejora) |
 |---|---|---|---|
@@ -124,7 +124,7 @@ test. Hay dos tipos de decisiones:
    corregir `n_encuentros_previos`, agrupar los diagnósticos por separado).
 
 **Comprobación.** Se repitieron en solo train los estadísticos que motivaron
-las decisiones del tipo 2 (`results/eda_replicacion_solo_train.csv`):
+las decisiones del tipo 2 (`results/3_caracteristicas/eda_replicacion_solo_train.csv`):
 
 | Estadístico | Solo train | Dataset completo (notebook 01) |
 |---|---|---|
@@ -148,12 +148,12 @@ para el futuro: separar el test antes de cualquier EDA que mire el target.
 
 ## 6. Verificaciones de cierre (27-dic)
 
-**Reproducibilidad desde cero.** `experiments/fe_experimento.py` se volvió a
+**Reproducibilidad desde cero.** `experiments/3_caracteristicas/experimento.py` se volvió a
 ejecutar en un proceso nuevo, regenerando los folds con `folds_cv` y sin
 ninguna caché (31,6 min). Resultado: las 375 filas (15 configuraciones × 25
 folds) coinciden exactamente con las guardadas, con diferencia máxima 0 en AP,
 ROC-AUC, AP de train, recall y precisión al 20 %, Brier, pendiente y ECE
-(`results/fe_reproducibilidad.csv`). Solo cambian los tiempos de entrenamiento.
+(`results/3_caracteristicas/fe_reproducibilidad.csv`). Solo cambian los tiempos de entrenamiento.
 
 **Fallo encontrado y corregido.** El primer intento de reejecución falló:
 `__main__` pasaba a `evaluar()` el generador de `folds_cv`, que se agotaba
@@ -166,7 +166,7 @@ de regresión lo cubre (63 tests).
 **Cobertura.** Las 15 configuraciones tienen sus 25 folds: LR y HGB optimizado
 en los 6 conjuntos, y HGB original en los 3 principales, como se pre-registró.
 
-**Pares de encuentros: 24.162 frente a 23.458** (`results/fe_conciliacion_pares.csv`).
+**Pares de encuentros: 24.162 frente a 23.458** (`results/3_caracteristicas/fe_conciliacion_pares.csv`).
 
 | Base | Encuentros | Pacientes | Pares consecutivos |
 |---|---|---|---|

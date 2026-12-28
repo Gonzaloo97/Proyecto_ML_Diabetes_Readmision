@@ -1,6 +1,6 @@
 """Fase de ingeniería de características: compacto vs completo vs enriquecido.
 
-Uso:  python experiments/fe_experimento.py RUTA_DATOS_RAW CARPETA_SALIDA
+Uso:  python experiments/3_caracteristicas/experimento.py RUTA_DATOS_RAW CARPETA_SALIDA
 (RUTA_DATOS_RAW contiene diabetic_data.csv e IDS_mapping.csv)
 
 Escribe en CARPETA_SALIDA:
@@ -10,33 +10,22 @@ Escribe en CARPETA_SALIDA:
 """
 import os, sys, time
 import numpy as np, pandas as pd
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.pipeline import Pipeline
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(RAIZ, "src")); sys.path.insert(0, os.path.join(RAIZ, "experiments"))
+CARPETA = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(os.path.dirname(CARPETA))
+sys.path.insert(0, os.path.join(RAIZ, "src")); sys.path.insert(0, CARPETA)
 import diabetes_readmision.variables as V, diabetes_readmision.modeling as M, diabetes_readmision.features as F
-import fe_config as C
-
-
-def pendiente_calibracion(y, p):
-    z = np.log(np.clip(p, 1e-6, 1 - 1e-6) / (1 - np.clip(p, 1e-6, 1 - 1e-6)))
-    return LogisticRegression(C=1e6, max_iter=1000).fit(z.reshape(-1, 1), y).coef_[0, 0]
-
-
-def ece(y, p, n=10):
-    """ECE con 10 intervalos de igual frecuencia."""
-    bins = np.array_split(np.argsort(p), n)
-    return sum(len(b) / len(p) * abs(p[b].mean() - y[b].mean()) for b in bins)
+import diabetes_readmision.modelos as MO
+from diabetes_readmision.modeling import pendiente_calibracion, ece
+import config_caracteristicas as C   # pre-registro de esta fase (misma carpeta)
 
 
 def pipeline(modelo, cols, semilla):
+    # Los modelos se definen en src/diabetes_readmision/modelos.py
     if modelo == "LR":
-        return Pipeline([("pre", M.preprocesador(cols, lineal=True)), ("m", LogisticRegression(**C.LR))])
+        return MO.pipeline_logistica(cols, C.LR)
     params = C.HGB_OPTIMIZADA if modelo == "HGB" else C.HGB_ORIGINAL
-    return Pipeline([("pre", M.preprocesador(cols, lineal=False)),
-                     ("m", HistGradientBoostingClassifier(**params, random_state=semilla))])
+    return MO.pipeline_hgb(cols, params, semilla)
 
 
 def conjuntos():

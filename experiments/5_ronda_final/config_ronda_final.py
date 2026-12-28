@@ -77,7 +77,7 @@ ESPACIO_XGB = {
     "m__colsample_bytree": uniform(0.5, 0.5), "m__min_child_weight": randint(1, 21),
     "m__reg_lambda": loguniform(1, 10),
 }
-EVALUAR = [  # (nombre, fábrica en ur_modelos, kwargs)
+EVALUAR = [  # (nombre, fábrica en ur_modelos [hoy src/diabetes_readmision/modelos.py], kwargs)
     ("CB_onehot_interno", "catboost_onehot_interno", {}),
     ("CB_onehot_externo", "catboost_onehot_externo", {}),
     ("XGB_afridi_ninguna", "xgboost", {"estrategia": "ninguna"}),

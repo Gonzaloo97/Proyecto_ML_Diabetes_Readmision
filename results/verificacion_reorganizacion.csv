@@ -1,0 +1,8 @@
+comprobacion,resultado,detalle
+"Parámetros de los 27 pipelines de las fases 3, 4 y 5 (código nuevo frente a la rama modelado)",IGUAL,
+pendiente_calibracion y ece (movidas a modeling.py),IGUAL,
+Fase 3: fe_resumen.csv y fe_deltas.csv recalculados desde fe_cv_25folds.csv,IGUAL,fe_resumen idéntico; fe_deltas idéntico byte a byte al que produce el código ANTIGUO desde el mismo CSV; frente al fichero guardado difiere <= 1e-16 (se calculó en memoria antes de escribir el CSV)
+Fase 4: mc_resumen.csv y mc_deltas.csv recalculados desde mc_cv_25folds.csv,IGUAL,
+Fase 5: ur_resumen.csv y ur_deltas.csv recalculados desde ur_cv_25folds.csv,IGUAL,
+cargar_train (movida a modeling.py): mismo conjunto de desarrollo,IGUAL,79472 filas
+SMOTENC revisado (movido a modelos.py): mismas filas sintéticas en el fold 1,IGUAL,112674 filas

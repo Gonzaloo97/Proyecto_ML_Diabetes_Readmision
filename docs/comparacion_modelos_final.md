@@ -2,12 +2,12 @@
 
 Solo train, conjunto compacto (24 variables), mismos 25 folds y mismas
 métricas que el resto del proyecto. **Test sin consultar.** Criterios
-pre-registrados en `experiments/mc_config.py` (commit `dd618fe`, anterior a
+pre-registrados en `experiments/4_ebm_catboost/config_ebm_catboost.py` (commit `dd618fe`, anterior a
 cualquier ejecución).
 
-Reproducir: `python experiments/mc_experimento.py {buscar|evaluar|resumir} <carpeta raw> results/mc`
+Reproducir: `python experiments/4_ebm_catboost/experimento.py {buscar|evaluar|resumir} <carpeta raw> results/4_ebm_catboost`
 (búsqueda ≈ 1 h 15 min; evaluación ≈ 1 h 30 min en 2 núcleos). Versiones en
-`results/mc/mc_entorno.json` y `pyproject.toml` (interpret 0.7.8, catboost
+`results/4_ebm_catboost/mc_entorno.json` y `pyproject.toml` (interpret 0.7.8, catboost
 1.2.10, scikit-learn 1.9.1). Semillas: búsqueda CV 123, muestreo 7, modelos =
 semilla del fold.
 
@@ -20,7 +20,7 @@ semilla del fold.
 - **CatBoost sin fuga de categóricas.** Las target statistics ordenadas se
   aprenden solo con el train del fold y la validación nunca entra en `fit`.
   Un test lo comprueba: invertir las etiquetas de validación no cambia
-  ninguna predicción (`tests/test_mc_modelos.py`).
+  ninguna predicción (`tests/test_modelos.py`).
 - **Búsqueda:** `RandomizedSearchCV` con 3 folds agrupados por paciente.
   EBM: 5 configuraciones por nivel de interacciones (0, 3 y 10 pares), las
   mismas en los tres niveles. CatBoost: 16 configuraciones.
@@ -56,13 +56,13 @@ limitación del espacio explorado, pero la variación entre configuraciones
 | Logística enriquecida (35) | 0,2119 ± 0,008 | −0,0193 (0/25) | 0,665 | 0,383 | 0,96 | 0,0078 | 0,006 | 0,197 | 1,3 s |
 | Logística (24) | 0,2078 ± 0,008 | −0,0234 (0/25) | 0,661 | 0,377 | 0,97 | 0,0077 | 0,005 | 0,196 | 1,2 s |
 
-\* Peor fold del HGB, calculado a partir de `results/fe_cv_25folds.csv`.
+\* Peor fold del HGB, calculado a partir de `results/3_caracteristicas/fe_cv_25folds.csv`.
 
 ![Comparación de modelos](../figures/fig_mc_comparacion_modelos.png)
 
 **Reproducibilidad:** dos folds de cada modelo (semilla 0 fold 0 y
 semilla 3 fold 2) reentrenados en un proceso nuevo dan la misma AP, con
-diferencias ≤ 10⁻¹⁶ (`results/mc/mc_reproducibilidad.csv`).
+diferencias ≤ 10⁻¹⁶ (`results/4_ebm_catboost/mc_reproducibilidad.csv`).
 
 ## Aplicación de las reglas pre-registradas
 

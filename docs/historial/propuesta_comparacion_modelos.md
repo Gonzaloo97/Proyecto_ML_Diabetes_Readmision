@@ -80,8 +80,8 @@ declararlo como limitación menor (afecta a la parada, no a la evaluación).
 3. **Métricas** (las mismas): AP (PR-AUC), ROC-AUC, recall y precisión al
    20 %, Brier, pendiente de calibración, ECE, brecha train − validación y
    tiempo de entrenamiento y predicción.
-4. **Registro.** `experiments/mc_config.py` con la regla pre-registrada,
-   `experiments/mc_experimento.py`, y CSV por fold y de resumen en `results/`.
+4. **Registro.** `experiments/4_ebm_catboost/config_ebm_catboost.py` con la regla pre-registrada,
+   `experiments/4_ebm_catboost/experimento.py`, y CSV por fold y de resumen en `results/`.
 
 ## Regla de decisión (a pre-registrar)
 
