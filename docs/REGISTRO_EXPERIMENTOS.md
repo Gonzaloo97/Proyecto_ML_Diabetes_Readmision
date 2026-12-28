@@ -75,7 +75,7 @@ Que los tests pasen **no** equivale a reproducir un experimento: los tests compr
 
 - **Hipótesis:** la señal se concentra en algunos bloques de variables.
 - **Método:** (semilla 0, 5 folds; LR y HGB) añadir los bloques de forma acumulada (historial → demografía → contexto → estancia → diagnósticos → laboratorio → fármacos) y quitar cada bloque del total; umbral F2 del HGB con validación interna.
-- **Resultado:** quitar el historial cuesta ≈ 0,04 de AP al HGB; añadir la estancia sobre los bloques anteriores, +0,026; laboratorio, fármacos y demografía ≈ 0. HGB con umbral F2: recall 0,78, precisión 0,15, marca el 59 %.
+- **Resultado:** quitar el historial cuesta ≈ 0,04 de AP al HGB; añadir la estancia sobre los bloques anteriores, +0,026; quitar laboratorio, fármacos o demografía apenas cambia la AP (≤ 0,001). HGB con umbral F2: recall 0,78, precisión 0,15, marca el 59 %.
 - **Conclusión:** historial y estancia concentran la señal. Motivó el conjunto compacto sin fármacos.
 
 ## 6. Conjunto compacto y XAI preliminar del HGB 🟠
