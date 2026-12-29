@@ -1,0 +1,17 @@
+comprobacion,resultado
+"Predicciones de las 27 configuraciones de las fases 3-5, entrenadas en 600 filas SINTÉTICAS (código anterior frente a simplificado)",IGUAL
+Conjunto de desarrollo: partición guardada (ahora) = partición recalculada (antes),IGUAL
+Conjunto de desarrollo con variables nuevas (fase 3): ídem,IGUAL
+"Los 25 folds (lista ahora, generador antes)",IGUAL
+Formato nativo: función a_formato_nativo = clase FormatoNativo (fold 1 real),IGUAL
+SMOTENC revisado: función smotenc_revisado = clase SMOTENCCuidado (fold 1 real),IGUAL
+SMOTENC por defecto + redondeo: función = clase Redondeo (fold 1 real),IGUAL
+Preprocesado one-hot simplificado (fold 1 real),IGUAL
+Nombres de columnas del preprocesado,IGUAL
+"Métricas (AP, ROC, recall al 20 %, Brier, pendiente, ECE, umbral F2, métricas con umbral)",IGUAL
+Fase 3: resumen recalculado desde fe_cv_25folds.csv,IGUAL
+Fase 3: deltas y regla,IGUAL
+Fase 4: resumen recalculado desde mc_cv_25folds.csv,IGUAL
+"Fase 4: deltas y reglas A, B, C",IGUAL
+Fase 5: resumen recalculado desde ur_cv_25folds.csv,IGUAL
+Fase 5: deltas y reglas,IGUAL

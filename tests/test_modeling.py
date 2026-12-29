@@ -5,6 +5,8 @@ pacientes repartidos entre train y test o entre folds, el umbral elegido con
 los datos equivocados, y la regla tipo LACE.
 """
 
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -129,3 +131,23 @@ def test_conjuntos_de_variables_coherentes():
 def test_disponibilidad_documentada_para_todas_las_predictoras_sin_farmacos():
     compacto = [c for c in V.TODAS if c not in V.BLOQUES["farmacos"]]
     assert set(V.DISPONIBILIDAD_AL_ALTA) == set(compacto)
+
+
+def test_la_particion_guardada_es_la_referencia():
+    """Los experimentos leen splits/test_patient_nbr.csv; el fichero existe,
+    no tiene duplicados y es el que se usa por defecto."""
+    pacientes = M.pacientes_test_guardados()
+    assert len(pacientes) == len(set(pacientes)) > 10_000
+    assert M.RUTA_SPLIT_TEST.endswith(os.path.join("splits", "test_patient_nbr.csv"))
+
+
+def test_evaluar_fold_devuelve_todas_las_metricas():
+    from sklearn.linear_model import LogisticRegression
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame({"a": rng.normal(size=400), "b": rng.normal(size=400)})
+    y = (X.a + rng.normal(size=400) > 1).astype(int).to_numpy()
+    fila = M.evaluar_fold(LogisticRegression(), X[:300], y[:300], X[300:], y[300:])
+    for clave in ["pr_auc", "roc_auc", "pr_auc_train", "recall_cap", "precision_cap", "brier",
+                  "pendiente_cal", "ece", "t_fit_s", "brecha_train_val"]:
+        assert clave in fila
+    assert fila["brecha_train_val"] == fila["pr_auc_train"] - fila["pr_auc"]

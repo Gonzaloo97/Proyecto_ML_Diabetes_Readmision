@@ -1,151 +1,168 @@
-"""Última comparación de modelos: EBM y CatBoost frente a HGB y LR.
+"""Fase 4 — EBM y CatBoost frente a HGB y regresión logística.
 
-Uso:
-  python experiments/4_ebm_catboost/experimento.py buscar  RUTA_RAW SALIDA
-  python experiments/4_ebm_catboost/experimento.py evaluar RUTA_RAW SALIDA
-  python experiments/4_ebm_catboost/experimento.py resumir RUTA_RAW SALIDA
+Uso (desde la raíz del proyecto), en tres pasos:
+    python experiments/4_ebm_catboost/experimento.py buscar  data/raw CARPETA_SALIDA   # ≈ 75 min
+    python experiments/4_ebm_catboost/experimento.py evaluar data/raw CARPETA_SALIDA   # ≈ 90 min
+    python experiments/4_ebm_catboost/experimento.py resumir data/raw CARPETA_SALIDA   # segundos
 
-RUTA_RAW contiene diabetic_data.csv e IDS_mapping.csv. Escribe en SALIDA:
-  mc_busqueda_<modelo>.csv   todas las configuraciones probadas (cv_results_)
-  mc_elegidas.json           configuración elegida por modelo
-  mc_cv_25folds.csv          métricas por fold de las configuraciones elegidas
-  mc_resumen.csv, mc_deltas.csv, mc_entorno.json
+Escribe en CARPETA_SALIDA:
+    mc_busqueda_<modelo>.csv   todas las configuraciones probadas en la búsqueda
+    mc_elegidas.json           la configuración elegida de cada modelo
+    mc_cv_25folds.csv          métricas por fold de las configuraciones elegidas
+    mc_resumen.csv, mc_deltas.csv (comparación con HGB y logística), mc_entorno.json
+
+Los criterios (pre-registro) están en config_ebm_catboost.py, en esta carpeta.
 """
-import json, os, sys, time, platform
-import numpy as np, pandas as pd
+import json
+import os
+import platform
+import sys
+import time
+
+import numpy as np
+import pandas as pd
 from sklearn.model_selection import RandomizedSearchCV, StratifiedGroupKFold
 
 CARPETA = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(os.path.dirname(CARPETA))
-sys.path.insert(0, os.path.join(RAIZ, "src")); sys.path.insert(0, CARPETA)
-import diabetes_readmision.variables as V, diabetes_readmision.modeling as M
-import diabetes_readmision.modelos as MM   # aquí se definen EBM y CatBoost
-from diabetes_readmision.modeling import pendiente_calibracion, ece, cargar_train
-import config_ebm_catboost as C   # pre-registro de esta fase (misma carpeta)
+sys.path.insert(0, os.path.join(RAIZ, "src"))
+sys.path.insert(0, CARPETA)
+
+import diabetes_readmision.modeling as M
+import diabetes_readmision.modelos as MO
+import diabetes_readmision.variables as V
+import config_ebm_catboost as C
 
 COLS = list(V.COMPACTO)
+MODELOS = ["EBM_i0", "EBM_i3", "EBM_i10", "CatBoost"]   # EBM con 0, 3 y 10 interacciones
 
 
-def entorno():
-    import sklearn, interpret, catboost
-    return {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
-            "scikit-learn": sklearn.__version__, "interpret": interpret.__version__,
-            "catboost": catboost.__version__, "nucleos": os.cpu_count()}
-
-
-def busquedas():
-    out = {f"EBM_i{i}": (lambda i=i: MM.ebm(COLS, semilla=0, interactions=i), C.ESPACIO_EBM, C.N_ITER_EBM)
-           for i in C.INTERACCIONES_EBM}
-    out["CatBoost"] = (lambda: MM.catboost(COLS, semilla=0), C.ESPACIO_CATBOOST, C.N_ITER_CATBOOST)
-    return out
+def construir(nombre, semilla, params):
+    """Pipeline (sin entrenar) de cada modelo con sus hiperparámetros."""
+    if nombre == "CatBoost":
+        return MO.catboost(COLS, semilla=semilla, **params)
+    interacciones = {"EBM_i0": 0, "EBM_i3": 3, "EBM_i10": 10}[nombre]
+    return MO.ebm(COLS, semilla=semilla, interactions=interacciones, **params)
 
 
 def buscar(train, salida):
-    y = train[V.TARGET].to_numpy(); g = train[V.GRUPO].to_numpy()
-    cv = StratifiedGroupKFold(C.N_SPLITS_BUSQUEDA, shuffle=True, random_state=C.SEMILLA_CV_BUSQUEDA)
+    """Búsqueda aleatoria de hiperparámetros con 3 folds agrupados por paciente
+    (distintos de los 25 de evaluación) y la AP como criterio."""
+    y = train[V.TARGET].to_numpy()
+    grupos = train[V.GRUPO].to_numpy()
+    cv_busqueda = StratifiedGroupKFold(C.N_SPLITS_BUSQUEDA, shuffle=True, random_state=C.SEMILLA_CV_BUSQUEDA)
     elegidas = {}
-    ruta_el = os.path.join(salida, "mc_elegidas.json")
-    if os.path.exists(ruta_el):
-        elegidas = json.load(open(ruta_el))
-    for nombre, (fabrica, espacio, n_iter) in busquedas().items():
-        if nombre in elegidas:
-            continue
-        t0 = time.time()
-        rs = RandomizedSearchCV(fabrica(), espacio, n_iter=n_iter, scoring="average_precision", cv=cv,
-                                random_state=C.SEMILLA_MUESTREO, n_jobs=1, refit=False, error_score="raise")
-        rs.fit(train[COLS], y, groups=g)
-        res = pd.DataFrame(rs.cv_results_).sort_values("rank_test_score")
-        res.to_csv(os.path.join(salida, f"mc_busqueda_{nombre}.csv"), index=False)
-        mejor = {k.replace("m__", ""): (v.item() if hasattr(v, "item") else v) for k, v in rs.best_params_.items()}
-        elegidas[nombre] = {"params": mejor, "ap_busqueda": float(rs.best_score_), "minutos": (time.time() - t0) / 60}
-        json.dump(elegidas, open(ruta_el, "w"), indent=2)
-        print(f"{nombre}: AP búsqueda {rs.best_score_:.4f}  {mejor}  ({(time.time()-t0)/60:.1f} min)", flush=True)
+    for nombre in MODELOS:
+        espacio = C.ESPACIO_CATBOOST if nombre == "CatBoost" else C.ESPACIO_EBM
+        n_configuraciones = C.N_ITER_CATBOOST if nombre == "CatBoost" else C.N_ITER_EBM
+        inicio = time.time()
+        busqueda = RandomizedSearchCV(construir(nombre, 0, {}), espacio, n_iter=n_configuraciones,
+                                      scoring="average_precision", cv=cv_busqueda,
+                                      random_state=C.SEMILLA_MUESTREO, n_jobs=1, refit=False, error_score="raise")
+        busqueda.fit(train[COLS], y, groups=grupos)
+
+        # Guardar todas las configuraciones probadas y la mejor
+        pd.DataFrame(busqueda.cv_results_).sort_values("rank_test_score").to_csv(
+            os.path.join(salida, f"mc_busqueda_{nombre}.csv"), index=False)
+        mejor = {}
+        for clave, valor in busqueda.best_params_.items():          # "m__depth" -> "depth"
+            mejor[clave.replace("m__", "")] = valor.item() if hasattr(valor, "item") else valor
+        elegidas[nombre] = {"params": mejor, "ap_busqueda": float(busqueda.best_score_),
+                            "minutos": (time.time() - inicio) / 60}
+        print(f"{nombre}: AP búsqueda {busqueda.best_score_:.4f} {mejor}", flush=True)
+    json.dump(elegidas, open(os.path.join(salida, "mc_elegidas.json"), "w"), indent=2)
     return elegidas
 
 
-def fabricar(nombre, params, semilla):
-    if nombre.startswith("EBM"):
-        return MM.ebm(COLS, semilla=semilla, interactions=int(nombre.split("_i")[1]), **params)
-    return MM.catboost(COLS, semilla=semilla, **params)
-
-
-def evaluar(train, salida, nombres=None, folds=None):
+def evaluar(train, salida):
+    """La configuración elegida de cada modelo en los 25 folds."""
     elegidas = json.load(open(os.path.join(salida, "mc_elegidas.json")))
     y = train[V.TARGET].to_numpy()
-    folds = list(folds if folds is not None else M.folds_cv(train))
-    ruta = os.path.join(salida, "mc_cv_25folds.csv")
-    filas = pd.read_csv(ruta).to_dict("records") if os.path.exists(ruta) else []
-    ya = {(r["modelo"], r["semilla"], r["fold"]) for r in filas}
-    for nombre in (nombres or elegidas):
-        params = elegidas[nombre]["params"]
-        for semilla, fold, itr, iva in folds:
-            if (nombre, semilla, fold) in ya:
-                continue
-            t0 = time.time()
-            pipe = fabricar(nombre, params, semilla).fit(train.iloc[itr][COLS], y[itr])
-            t_fit = time.time() - t0
-            t1 = time.time(); p = pipe.predict_proba(train.iloc[iva][COLS])[:, 1]; t_pred = time.time() - t1
-            p_tr = pipe.predict_proba(train.iloc[itr][COLS])[:, 1]
-            r = {"modelo": nombre, "conjunto": "compacto", "semilla": semilla, "fold": fold,
-                 **M.metricas_ranking(y[iva], p), "pr_auc_train": M.metricas_ranking(y[itr], p_tr)["pr_auc"],
-                 **M.recall_a_capacidad(y[iva], p, 0.20), "brier": M.brier(y[iva], p),
-                 "pendiente_cal": pendiente_calibracion(y[iva], p), "ece": ece(y[iva], p),
-                 "t_fit_s": t_fit, "t_pred_s": t_pred}
-            r["brecha_train_val"] = r["pr_auc_train"] - r["pr_auc"]
-            filas.append(r)
-            pd.DataFrame(filas).to_csv(ruta, index=False)
-        n = sum(1 for r in filas if r["modelo"] == nombre)
-        assert n == len(folds), f"{nombre}: {n} de {len(folds)} folds"
-        d = pd.DataFrame(filas); print(f"{nombre}: AP={d[d.modelo == nombre].pr_auc.mean():.4f}", flush=True)
-    return pd.DataFrame(filas)
+    filas = []
+    for nombre in MODELOS:
+        for semilla, fold, idx_train, idx_val in M.folds_cv(train):
+            fila = M.evaluar_fold(construir(nombre, semilla, elegidas[nombre]["params"]),
+                                  train.iloc[idx_train][COLS], y[idx_train],
+                                  train.iloc[idx_val][COLS], y[idx_val])
+            filas.append({"modelo": nombre, "conjunto": "compacto", "semilla": semilla, "fold": fold, **fila})
+        print(f"{nombre}: AP={pd.DataFrame(filas[-25:]).pr_auc.mean():.4f}", flush=True)
+    cv = pd.DataFrame(filas)
+    cv.to_csv(os.path.join(salida, "mc_cv_25folds.csv"), index=False)
+    return cv
 
 
 def resumir(salida):
+    """Compara cada modelo con el HGB, fold a fold, y aplica las reglas A, B y C."""
     mc = pd.read_csv(os.path.join(salida, "mc_cv_25folds.csv"))
     fe = pd.read_csv(os.path.join(RAIZ, "results", "3_caracteristicas", "fe_cv_25folds.csv"))
-    ref = fe[((fe.modelo == "HGB") | (fe.modelo == "LR")) & (fe.conjunto == "compacto")
-             | ((fe.modelo == "LR") & (fe.conjunto == "enriquecido"))].copy()
-    ref["modelo"] = ref.modelo.where(ref.conjunto == "compacto", "LR_enriquecida")
-    todo = pd.concat([ref, mc], ignore_index=True)
-    met = ["pr_auc", "roc_auc", "recall_cap", "precision_cap", "brier", "pendiente_cal", "ece",
-           "pr_auc_train", "brecha_train_val", "t_fit_s"]
-    res = todo.groupby("modelo")[met].agg(["mean", "std"]).round(4)
-    base = todo[todo.modelo == "HGB"].set_index(["semilla", "fold"])
+
+    # Referencias de la fase 3: HGB y LR con el compacto, y LR enriquecida
+    es_compacto = fe.modelo.isin(["HGB", "LR"]) & (fe.conjunto == "compacto")
+    es_lr_enriquecida = (fe.modelo == "LR") & (fe.conjunto == "enriquecido")
+    referencias = fe[es_compacto | es_lr_enriquecida].copy()
+    referencias["modelo"] = referencias.modelo.where(referencias.conjunto == "compacto", "LR_enriquecida")
+    todo = pd.concat([referencias, mc], ignore_index=True)
+
+    metricas = ["pr_auc", "roc_auc", "recall_cap", "precision_cap", "brier", "pendiente_cal", "ece",
+                "pr_auc_train", "brecha_train_val", "t_fit_s"]
+    resumen = todo.groupby("modelo")[metricas].agg(["mean", "std"]).round(4)
+
+    hgb = todo[todo.modelo == "HGB"].set_index(["semilla", "fold"])
     filas = []
     for nombre in todo.modelo.unique():
         if nombre == "HGB":
             continue
-        o = todo[todo.modelo == nombre].set_index(["semilla", "fold"]).loc[base.index]
-        d = o.pr_auc - base.pr_auc
-        r = {"modelo": nombre, "ap": o.pr_auc.mean(), "delta_ap": d.mean(), "delta_ap_sd": d.std(),
-             "folds_mejora": int((d > 0).sum()), "delta_roc": (o.roc_auc - base.roc_auc).mean(),
-             "delta_recall_cap": (o.recall_cap - base.recall_cap).mean(),
-             "delta_abs_pend_menos_1": (abs(o.pendiente_cal - 1) - abs(base.pendiente_cal - 1)).mean(),
-             "delta_ece": (o.ece - base.ece).mean(), "delta_brecha": (o.brecha_train_val - base.brecha_train_val).mean(),
-             "peor_fold_ap": o.pr_auc.min()}
-        cal = r["delta_abs_pend_menos_1"] <= C.MAX_DELTA_PENDIENTE and r["delta_ece"] <= C.MAX_DELTA_ECE
-        r["calibracion_comparable"] = cal
-        r["regla_A_sustituye_HGB"] = bool(r["delta_ap"] >= C.UMBRAL_SUSTITUCION and r["folds_mejora"] >= C.MIN_FOLDS_SUSTITUCION and cal)
-        r["regla_B_EBM_alternativa"] = (bool(r["delta_ap"] >= C.MARGEN_AP_EBM and r["delta_recall_cap"] >= C.MARGEN_RECALL_EBM and cal)
-                                        if nombre.startswith("EBM") else None)
+        otro = todo[todo.modelo == nombre].set_index(["semilla", "fold"]).loc[hgb.index]
+        dif_ap = otro.pr_auc - hgb.pr_auc
+        r = {"modelo": nombre, "ap": otro.pr_auc.mean(), "delta_ap": dif_ap.mean(), "delta_ap_sd": dif_ap.std(),
+             "folds_mejora": int((dif_ap > 0).sum()), "delta_roc": (otro.roc_auc - hgb.roc_auc).mean(),
+             "delta_recall_cap": (otro.recall_cap - hgb.recall_cap).mean(),
+             "delta_abs_pend_menos_1": (abs(otro.pendiente_cal - 1) - abs(hgb.pendiente_cal - 1)).mean(),
+             "delta_ece": (otro.ece - hgb.ece).mean(),
+             "delta_brecha": (otro.brecha_train_val - hgb.brecha_train_val).mean(),
+             "peor_fold_ap": otro.pr_auc.min()}
+        calibracion_ok = r["delta_abs_pend_menos_1"] <= C.MAX_DELTA_PENDIENTE and r["delta_ece"] <= C.MAX_DELTA_ECE
+        r["calibracion_comparable"] = calibracion_ok
+        # Regla A: sustituir al HGB
+        r["regla_A_sustituye_HGB"] = bool(r["delta_ap"] >= C.UMBRAL_SUSTITUCION
+                                          and r["folds_mejora"] >= C.MIN_FOLDS_SUSTITUCION and calibracion_ok)
+        # Regla B: EBM como alternativa interpretable
+        if nombre.startswith("EBM"):
+            r["regla_B_EBM_alternativa"] = bool(r["delta_ap"] >= C.MARGEN_AP_EBM
+                                                and r["delta_recall_cap"] >= C.MARGEN_RECALL_EBM and calibracion_ok)
+        else:
+            r["regla_B_EBM_alternativa"] = None
         filas.append(r)
-    de = pd.DataFrame(filas)
-    ebms = de[de.modelo.str.startswith("EBM")].copy()
-    if len(ebms):
-        ebms["n_int"] = ebms.modelo.str.split("_i").str[1].astype(int)
-        mejor = ebms.ap.max()
-        cand = ebms[ebms.ap >= mejor - C.TOLERANCIA_ENTRE_EBMS].sort_values("n_int").iloc[0].modelo
-        de["regla_C_EBM_elegida"] = de.modelo == cand
-    res.to_csv(os.path.join(salida, "mc_resumen.csv")); de.to_csv(os.path.join(salida, "mc_deltas.csv"), index=False)
-    return res, de
+    deltas = pd.DataFrame(filas)
+
+    # Regla C: entre las EBM, la de MENOS interacciones a <= 0,002 de AP de la mejor
+    ebms = deltas[deltas.modelo.str.startswith("EBM")].copy()
+    ebms["n_interacciones"] = ebms.modelo.str.split("_i").str[1].astype(int)
+    candidatas = ebms[ebms.ap >= ebms.ap.max() - C.TOLERANCIA_ENTRE_EBMS]
+    elegida = candidatas.sort_values("n_interacciones").iloc[0].modelo
+    deltas["regla_C_EBM_elegida"] = deltas.modelo == elegida
+
+    resumen.to_csv(os.path.join(salida, "mc_resumen.csv"))
+    deltas.to_csv(os.path.join(salida, "mc_deltas.csv"), index=False)
+    return resumen, deltas
+
+
+def guardar_entorno(salida):
+    """Versiones de Python y de las librerías usadas."""
+    import catboost, interpret, sklearn
+    entorno = {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
+               "scikit-learn": sklearn.__version__, "interpret": interpret.__version__,
+               "catboost": catboost.__version__, "nucleos": os.cpu_count()}
+    json.dump(entorno, open(os.path.join(salida, "mc_entorno.json"), "w"), indent=2)
 
 
 if __name__ == "__main__":
-    fase, ruta_raw, salida = sys.argv[1:4]
+    paso, ruta_raw, salida = sys.argv[1], sys.argv[2], sys.argv[3]
     os.makedirs(salida, exist_ok=True)
-    json.dump(entorno(), open(os.path.join(salida, "mc_entorno.json"), "w"), indent=2)
-    if fase == "resumir":
-        print(resumir(salida)[1].round(4).to_string())
+    guardar_entorno(salida)
+    if paso == "buscar":
+        buscar(M.cargar_train(ruta_raw), salida)
+    elif paso == "evaluar":
+        evaluar(M.cargar_train(ruta_raw), salida)
     else:
-        train = cargar_train(ruta_raw)
-        (buscar if fase == "buscar" else evaluar)(train, salida)
+        print(resumir(salida)[1].round(4).to_string())

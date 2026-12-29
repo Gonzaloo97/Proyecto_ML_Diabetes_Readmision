@@ -1,131 +1,140 @@
-"""Fase de ingeniería de características: compacto vs completo vs enriquecido.
+"""Fase 3 — Ingeniería de características: compacto vs completo vs enriquecido.
 
-Uso:  python experiments/3_caracteristicas/experimento.py RUTA_DATOS_RAW CARPETA_SALIDA
-(RUTA_DATOS_RAW contiene diabetic_data.csv e IDS_mapping.csv)
+Uso (desde la raíz del proyecto):
+    python experiments/3_caracteristicas/experimento.py data/raw CARPETA_SALIDA
 
-Escribe en CARPETA_SALIDA:
-  fe_cv_25folds.csv   métricas por fold, modelo y conjunto
-  fe_resumen.csv      media y desviación
-  fe_deltas.csv       diferencias pareadas frente a compacto y aplicación de la regla
+Entrena 15 configuraciones (modelo x conjunto de variables) en los 25 folds
+(≈ 32 min con 2 núcleos) y escribe en CARPETA_SALIDA:
+    fe_cv_25folds.csv   una fila por configuración y fold
+    fe_resumen.csv      media y desviación de cada métrica
+    fe_deltas.csv       diferencias pareadas frente al conjunto compacto y regla de decisión
+
+Los criterios (pre-registro) están en config_caracteristicas.py, en esta carpeta.
 """
-import os, sys, time
-import numpy as np, pandas as pd
+import os
+import sys
 
+import pandas as pd
+
+# Rutas: el código del proyecto está en src/ y el pre-registro en esta carpeta
 CARPETA = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(os.path.dirname(CARPETA))
-sys.path.insert(0, os.path.join(RAIZ, "src")); sys.path.insert(0, CARPETA)
-import diabetes_readmision.variables as V, diabetes_readmision.modeling as M, diabetes_readmision.features as F
+sys.path.insert(0, os.path.join(RAIZ, "src"))
+sys.path.insert(0, CARPETA)
+
+import diabetes_readmision.features as F
+import diabetes_readmision.modeling as M
 import diabetes_readmision.modelos as MO
-from diabetes_readmision.modeling import pendiente_calibracion, ece
-import config_caracteristicas as C   # pre-registro de esta fase (misma carpeta)
-
-
-def pipeline(modelo, cols, semilla):
-    # Los modelos se definen en src/diabetes_readmision/modelos.py
-    if modelo == "LR":
-        return MO.pipeline_logistica(cols, C.LR)
-    params = C.HGB_OPTIMIZADA if modelo == "HGB" else C.HGB_ORIGINAL
-    return MO.pipeline_hgb(cols, params, semilla)
+import diabetes_readmision.variables as V
+import config_caracteristicas as C
 
 
 def conjuntos():
-    comp = list(V.COMPACTO)
-    s = {"compacto": comp, "completo": list(V.TODAS), "enriquecido": comp + F.NUEVAS}
-    for g, cols in F.GRUPOS.items():
-        s[f"compacto+{g}"] = comp + cols
-    return s
+    """Conjuntos de variables que se comparan."""
+    compacto = list(V.COMPACTO)
+    resultado = {"compacto": compacto, "completo": list(V.TODAS), "enriquecido": compacto + F.NUEVAS}
+    for grupo, columnas in F.GRUPOS.items():           # compacto + cada grupo de variables nuevas
+        resultado[f"compacto+{grupo}"] = compacto + columnas
+    return resultado
 
 
 def plan():
-    principales = ["compacto", "completo", "enriquecido"]
-    out = []
+    """Lista de (modelo, conjunto) a evaluar: LR y HGB optimizado en todos los
+    conjuntos, y HGB original solo en los tres principales."""
+    configuraciones = []
     for nombre in conjuntos():
-        out += [("LR", nombre), ("HGB", nombre)]
-        if nombre in principales:
-            out.append(("HGB_orig", nombre))
-    return out
+        configuraciones.append(("LR", nombre))
+        configuraciones.append(("HGB", nombre))
+        if nombre in ["compacto", "completo", "enriquecido"]:
+            configuraciones.append(("HGB_orig", nombre))
+    return configuraciones
 
 
-def evaluar(train, folds, cache_csv=None):
-    # list(): un generador se agotaría tras la primera configuración
-    folds = list(folds)
-    assert len(folds) == len(C.SEMILLAS) * M.N_FOLDS, f"se esperaban 25 folds, hay {len(folds)}"
+def pipeline(modelo, columnas, semilla):
+    """Construye (sin entrenar) el pipeline de cada modelo."""
+    if modelo == "LR":
+        return MO.pipeline_logistica(columnas, C.LR)
+    if modelo == "HGB":
+        return MO.pipeline_hgb(columnas, C.HGB_OPTIMIZADA, semilla)
+    return MO.pipeline_hgb(columnas, C.HGB_ORIGINAL, semilla)       # "HGB_orig"
+
+
+def cargar_train(ruta_raw):
+    """Conjunto de desarrollo con las 11 variables nuevas añadidas.
+    El test se separa con la partición guardada (splits/test_patient_nbr.csv)."""
+    limpio = M.cargar_dataset_modelado(f"{ruta_raw}/diabetic_data.csv", f"{ruta_raw}/IDS_mapping.csv")
+    enriquecido = F.anadir_caracteristicas(limpio, pd.read_csv(f"{ruta_raw}/diabetic_data.csv"))
+    train, _ = M.dividir(enriquecido, M.pacientes_test_guardados())
+    return train
+
+
+def evaluar(train, folds):
+    """Entrena y evalúa cada configuración en cada fold. Devuelve una tabla
+    con una fila por (modelo, conjunto, fold)."""
+    folds = list(folds)          # si llegara un generador, se agotaría tras la primera configuración
     y = train[V.TARGET].to_numpy()
-    sets = conjuntos()
-    hechos = pd.read_csv(cache_csv) if cache_csv and os.path.exists(cache_csv) else pd.DataFrame()
-    filas = hechos.to_dict("records")
-    ya = {(r["modelo"], r["conjunto"], r["semilla"], r["fold"]) for r in filas}
+    filas = []
     for modelo, nombre in plan():
-        cols = sets[nombre]
-        for k, (semilla, fold, itr, iva) in enumerate(folds):
-            if (modelo, nombre, semilla, fold) in ya:
-                continue
-            t0 = time.time()
-            pipe = pipeline(modelo, cols, semilla).fit(train.iloc[itr][cols], y[itr])
-            t_fit = time.time() - t0
-            p = pipe.predict_proba(train.iloc[iva][cols])[:, 1]
-            p_tr = pipe.predict_proba(train.iloc[itr][cols])[:, 1]
-            r = {"modelo": modelo, "conjunto": nombre, "n_vars": len(cols), "semilla": semilla, "fold": fold,
-                 **M.metricas_ranking(y[iva], p),
-                 "pr_auc_train": M.metricas_ranking(y[itr], p_tr)["pr_auc"],
-                 **M.recall_a_capacidad(y[iva], p, 0.20),
-                 "brier": M.brier(y[iva], p), "pendiente_cal": pendiente_calibracion(y[iva], p),
-                 "ece": ece(y[iva], p), "t_fit_s": t_fit}
-            r["brecha_train_val"] = r["pr_auc_train"] - r["pr_auc"]
-            filas.append(r)
-            if cache_csv:
-                pd.DataFrame(filas).to_csv(cache_csv, index=False)
-        n_ok = sum(1 for r in filas if r["modelo"] == modelo and r["conjunto"] == nombre)
-        assert n_ok == len(folds), f"{modelo}/{nombre}: {n_ok} folds evaluados de {len(folds)}"
-        print(f"{modelo:8s} {nombre:28s} AP={pd.DataFrame(filas).query('modelo==@modelo and conjunto==@nombre').pr_auc.mean():.4f}", flush=True)
+        columnas = conjuntos()[nombre]
+        for semilla, fold, idx_train, idx_val in folds:
+            fila = M.evaluar_fold(pipeline(modelo, columnas, semilla),
+                                  train.iloc[idx_train][columnas], y[idx_train],
+                                  train.iloc[idx_val][columnas], y[idx_val])
+            filas.append({"modelo": modelo, "conjunto": nombre, "n_vars": len(columnas),
+                          "semilla": semilla, "fold": fold, **fila})
+        ap_media = pd.DataFrame(filas[-len(folds):]).pr_auc.mean()
+        print(f"{modelo:8s} {nombre:28s} AP={ap_media:.4f}", flush=True)
     return pd.DataFrame(filas)
 
 
 def resumir(cv):
-    met = ["pr_auc", "roc_auc", "recall_cap", "precision_cap", "brier", "pendiente_cal", "ece",
-           "pr_auc_train", "brecha_train_val", "t_fit_s"]
-    res = cv.groupby(["modelo", "conjunto"])[met].agg(["mean", "std"]).round(4)
+    """Media y desviación de cada métrica, y diferencias PAREADAS frente al
+    conjunto compacto (mismo modelo, mismo fold) con la regla pre-registrada."""
+    metricas = ["pr_auc", "roc_auc", "recall_cap", "precision_cap", "brier", "pendiente_cal", "ece",
+                "pr_auc_train", "brecha_train_val", "t_fit_s"]
+    resumen = cv.groupby(["modelo", "conjunto"])[metricas].agg(["mean", "std"]).round(4)
+
     filas = []
     for modelo in cv.modelo.unique():
         base = cv[(cv.modelo == modelo) & (cv.conjunto == "compacto")].set_index(["semilla", "fold"])
         for nombre in cv[cv.modelo == modelo].conjunto.unique():
             if nombre == "compacto":
                 continue
-            o = cv[(cv.modelo == modelo) & (cv.conjunto == nombre)].set_index(["semilla", "fold"]).loc[base.index]
-            d = o.pr_auc - base.pr_auc
-            filas.append({"modelo": modelo, "conjunto": nombre, "delta_ap_media": d.mean(), "delta_ap_sd": d.std(),
-                          "folds_mejora": int((d > 0).sum()), "delta_ap_min": d.min(), "delta_ap_max": d.max(),
-                          "delta_roc": (o.roc_auc - base.roc_auc).mean(),
-                          "delta_recall_cap": (o.recall_cap - base.recall_cap).mean(),
-                          "delta_abs_pend_menos_1": (abs(o.pendiente_cal - 1) - abs(base.pendiente_cal - 1)).mean(),
-                          "delta_ece": (o.ece - base.ece).mean(),
-                          "delta_brecha": (o.brecha_train_val - base.brecha_train_val).mean()})
-    de = pd.DataFrame(filas)
-    lr = de[de.modelo == "LR"].set_index("conjunto").delta_ap_media
-    def regla(r):
+            otro = cv[(cv.modelo == modelo) & (cv.conjunto == nombre)].set_index(["semilla", "fold"]).loc[base.index]
+            dif_ap = otro.pr_auc - base.pr_auc
+            filas.append({"modelo": modelo, "conjunto": nombre,
+                          "delta_ap_media": dif_ap.mean(), "delta_ap_sd": dif_ap.std(),
+                          "folds_mejora": int((dif_ap > 0).sum()), "delta_ap_min": dif_ap.min(), "delta_ap_max": dif_ap.max(),
+                          "delta_roc": (otro.roc_auc - base.roc_auc).mean(),
+                          "delta_recall_cap": (otro.recall_cap - base.recall_cap).mean(),
+                          "delta_abs_pend_menos_1": (abs(otro.pendiente_cal - 1) - abs(base.pendiente_cal - 1)).mean(),
+                          "delta_ece": (otro.ece - base.ece).mean(),
+                          "delta_brecha": (otro.brecha_train_val - base.brecha_train_val).mean()})
+    deltas = pd.DataFrame(filas)
+
+    # Regla pre-registrada (solo para el HGB): ver config_caracteristicas.py
+    delta_lr = deltas[deltas.modelo == "LR"].set_index("conjunto").delta_ap_media
+    decisiones = []
+    for _, r in deltas.iterrows():
         if r.modelo != "HGB":
-            return ""
-        ok = (r.delta_ap_media >= C.UMBRAL_DELTA_AP and r.folds_mejora >= C.MIN_FOLDS_MEJORA
-              and lr.get(r.conjunto, 0) >= 0 and r.delta_abs_pend_menos_1 <= C.MAX_DELTA_PENDIENTE
-              and r.delta_ece <= C.MAX_DELTA_ECE)
-        return "ÚTIL" if ok else "no cumple"
-    de["regla_preregistrada"] = de.apply(regla, axis=1)
-    return res, de
-
-
-def cargar_train(ruta_raw):
-    limpio = M.cargar_dataset_modelado(f"{ruta_raw}/diabetic_data.csv", f"{ruta_raw}/IDS_mapping.csv")
-    enr = F.anadir_caracteristicas(limpio, pd.read_csv(f"{ruta_raw}/diabetic_data.csv"))
-    pac_test = M.separar_test(enr)
-    train, _ = M.dividir(enr, pac_test)  # el test se separa y no se vuelve a tocar
-    return train
+            decisiones.append("")
+            continue
+        util = (r.delta_ap_media >= C.UMBRAL_DELTA_AP and r.folds_mejora >= C.MIN_FOLDS_MEJORA
+                and delta_lr.get(r.conjunto, 0) >= 0
+                and r.delta_abs_pend_menos_1 <= C.MAX_DELTA_PENDIENTE and r.delta_ece <= C.MAX_DELTA_ECE)
+        decisiones.append("ÚTIL" if util else "no cumple")
+    deltas["regla_preregistrada"] = decisiones
+    return resumen, deltas
 
 
 if __name__ == "__main__":
     ruta_raw, salida = sys.argv[1], sys.argv[2]
+    os.makedirs(salida, exist_ok=True)
     train = cargar_train(ruta_raw)
-    folds = list(M.folds_cv(train, semillas=C.SEMILLAS))
-    cv = evaluar(train, folds, os.path.join(salida, "fe_cv_25folds.csv"))
-    res, de = resumir(cv)
-    res.to_csv(os.path.join(salida, "fe_resumen.csv")); de.to_csv(os.path.join(salida, "fe_deltas.csv"), index=False)
-    print(de.round(4).to_string())
+    folds = M.folds_cv(train, semillas=C.SEMILLAS)
+    cv = evaluar(train, folds)
+    cv.to_csv(os.path.join(salida, "fe_cv_25folds.csv"), index=False)
+    resumen, deltas = resumir(cv)
+    resumen.to_csv(os.path.join(salida, "fe_resumen.csv"))
+    deltas.to_csv(os.path.join(salida, "fe_deltas.csv"), index=False)
+    print(deltas.round(4).to_string())
