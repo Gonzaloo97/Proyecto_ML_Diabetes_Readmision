@@ -1,0 +1,6 @@
+# Los resultados, la partición y las figuras se guardan byte a byte, sin
+# convertir finales de línea (LF/CRLF) al clonar en Windows. Así la huella
+# SHA-256 de results/huellas_sha256.txt coincide en cualquier sistema.
+results/** -text
+splits/** -text
+figures/** -text
