@@ -1,8 +1,12 @@
 # Registro de experimentos
 
-Cada experimento del proyecto con su **hipótesis, configuración, método, resultado, conclusión** y **estado de reproducibilidad**. Todos se hicieron solo con el conjunto de desarrollo (train): el test (20 % de los pacientes, `splits/test_patient_nbr.csv`) **no se ha consultado** en ningún experimento. La selección del modelo definitivo sigue **abierta**.
+Cada experimento del proyecto con su **hipótesis, configuración, método, resultado, conclusión** y **estado de reproducibilidad**. La selección del modelo definitivo sigue **abierta**.
 
-Métrica principal: AP (PR-AUC, `average_precision_score`). Validación: 25 folds (5 × 5 semillas) agrupados por paciente; los mismos para todos los modelos.
+**Uso del test** (20 % de los pacientes, `splits/test_patient_nbr.csv`). El EDA inicial se hizo con todos los datos, test incluido, y la validación adversaria del experimento 7 usó las **variables** del test (no sus etiquetas). Desde que se separó, el test no se ha usado para entrenar, elegir hiperparámetros o variables, ni para medir el rendimiento: todos los experimentos de modelado se hicieron solo con el conjunto de desarrollo (train). La valoración de esta limitación queda pendiente del profesor. Todos los experimentos cargan la partición guardada (`modeling.pacientes_test_guardados`), no la regeneran.
+
+Métrica principal: AP (PR-AUC, `average_precision_score`). Validación: 25 folds (5 × 5 semillas) agrupados por paciente; los mismos para todos los modelos. El **recall al 20 %** es un escenario hipotético de capacidad de seguimiento (el 20 % de encuentros de mayor riesgo), elegido para interpretar las métricas; no es un requisito de ninguna parte interesada ni tiene relación con el 20 % de pacientes del test.
+
+**Alcance estadístico.** Los 25 folds no son independientes (5 repeticiones sobre los mismos pacientes) y las búsquedas de hiperparámetros no son validaciones cruzadas anidadas (usan otros 3 folds del mismo train). Las diferencias y los recuentos "mejor en k/25 folds" son **descriptivos**; las reglas pre-registradas son criterios de decisión, no pruebas de significación.
 
 ## Leyenda
 
@@ -22,7 +26,7 @@ Que los tests pasen **no** equivale a reproducir un experimento: los tests compr
 
 | # | Experimento | Pipeline | Código | Resultados | Estado |
 |---|---|---|---|---|---|
-| 1 | Baselines | 🟠 | `1_modelos_base/registro_celdas.py` (celdas 3, 5, 6) | `results/1_modelos_base/cv_fase1_baselines_y_lr.csv` | Recuperado; pendiente |
+| 1 | Baselines | 🟢 recalculadas | `1_modelos_base/reglas_base.py` (autónomo) + `registro_celdas.py` (celdas 3, 5, 6) | `cv_fase1_baselines_y_lr.csv`, `reglas_base_recalculadas.csv` | **Comprobado** (sin entrenar) |
 | 2 | Logística con y sin `class_weight` | 🟠 | ídem (celda 6) | ídem | Recuperado; pendiente |
 | 3 | Logística: C, conjuntos de variables, umbral F2 | 🟠 | ídem (celda 7) | `cv_fase2_lr_conjuntos.csv` | Recuperado; pendiente |
 | 4 | Random Forest y HGB | 🟠 | ídem (celdas 8–11) | `cv_fase2_ajuste_arboles.csv`, `cv_fase2_arboles.csv`, `tabla_modelos_cv.csv`, `figures/fig_modelos_pr_auc.png` | Recuperado; pendiente |
@@ -35,19 +39,20 @@ Que los tests pasen **no** equivale a reproducir un experimento: los tests compr
 | 11 | EBM y CatBoost | 🟢 | `4_ebm_catboost/experimento.py` | `results/4_ebm_catboost/` | **Comprobado (parcial)** |
 | 12 | Ronda final: ablación de CatBoost, XGBoost, ponderación y SMOTENC | 🟢 | `5_ronda_final/experimento.py` | `results/5_ronda_final/` | **Comprobado (parcial)** |
 | 13 | Reorganización del repositorio | — | `results/verificacion_reorganizacion.csv` | — | Equivalencia comprobada sin entrenar |
+| 14 | Simplificación del código y tabla global | 🟢 | `src/`, `experiments/*/experimento.py`, `experiments/tabla_comparacion_global.py` | `results/verificacion_simplificacion.csv`, `results/tabla_comparacion_global.csv`, `figures/fig_compromisos_modelos.png` | Equivalencia comprobada sin entrenar |
 
 \* `cv_optimizacion_25folds.csv` lo escribió la celda 20 (con los datos anteriores); la comparación válida es la de la celda 22 (`comparacion_original_vs_optimizada.csv` y `comparacion_resumen.csv`).
 
 ---
 
-## 1. Baselines 🟠
+## 1. Baselines 🟢 — Comprobado (sin entrenar)
 
 - **Hipótesis:** un modelo solo vale la pena si supera a reglas simples sin entrenamiento.
 - **Configuración:** trivial (tasa base); regla por `number_inpatient`; regla tipo LACE adaptada (`modeling.puntuacion_lace_adaptada`; sin el índice de Charlson, que no está en los datos).
 - **Método:** 25 folds.
 - **Resultado (AP):** trivial 0,114; LACE adaptada 0,134; `number_inpatient` 0,180.
 - **Conclusión:** la regla de hospitalizaciones previas es la referencia que cualquier modelo debe superar.
-- **Limitación:** el recall al 20 % de las reglas se calculó con desempate por orden de filas (las reglas tienen muchos empates).
+- **Reproducibilidad (29-dic):** como las reglas no se entrenan, se recalcularon con `experiments/1_modelos_base/reglas_base.py` en la partición guardada. AP y ROC-AUC coinciden con los de 2026 (diferencia máxima 8·10⁻¹⁷). El recall al 20 % cambia (diferencia máxima por fold 0,037) porque en la fase 1 los empates se rompían por orden de filas y ahora al azar con semilla fija; los valores actuales (trivial 0,200, LACE 0,253, `number_inpatient` 0,343) están en `reglas_base_recalculadas.csv` y son los comparables con el pipeline actual.
 
 ## 2. Regresión logística con y sin `class_weight` 🟠
 
@@ -128,6 +133,8 @@ Que los tests pasen **no** equivale a reproducir un experimento: los tests compr
 ## 12. Ronda final: ablación de CatBoost, XGBoost, ponderación y SMOTENC 🟢 — Comprobado (parcial)
 
 - **Hipótesis:** ¿depende la ventaja de CatBoost de su codificación? ¿Es competitiva la configuración de Afridi et al. (2026)? ¿Ayuda tratar el desbalance?
+- **Nota sobre XGBoost:** la configuración "de Afridi" es una **aproximación** construida con la información disponible del artículo; no se ha verificado que reproduzca exactamente su configuración, preprocesado ni partición.
+- **Nota sobre las variables:** todos los modelos usan el conjunto compacto de 24 variables, elegido con logística y HGB (experimentos 5, 6 y 10); no está demostrado que sea el óptimo para CatBoost, EBM o XGBoost.
 - **Configuración:** `config_ronda_final.py`, con los cambios posteriores al piloto declarados (SMOTENC al 30 % como sensibilidad; SMOTENC revisado).
 - **Resultado (AP):** CatBoost nativo 0,2399; one-hot interno 0,2360 y externo 0,2350; XGBoost sin tratamiento 0,2307, con pesos 0,2240, con SMOTENC 1:1 0,1592, al 30 % 0,1884, SMOTENC por defecto 0,1395; CatBoost + SMOTENC 0,1616.
 - **Conclusión:** ninguna variante sustituye a CatBoost; la búsqueda de XGBoost no se activó (umbral 0,2349). Ponderar y remuestrear empeoran o descalibran, en línea con el experimento 2. La ablación no permite atribuir la ventaja de CatBoost a una sola causa.
@@ -138,3 +145,13 @@ Que los tests pasen **no** equivale a reproducir un experimento: los tests compr
 - **Cambios:** experimentos y resultados en carpetas por fase; modelos en `modelos.py`, hiperparámetros en `configuraciones.py`, métricas de calibración y `cargar_train` en `modeling.py`; notebook 02 alineado con el dataset de modelado.
 - **Comprobaciones sin entrenar** (`results/verificacion_reorganizacion.csv`): los 27 pipelines de las fases 10–12 tienen exactamente los mismos parámetros que con el código anterior; las funciones de métricas dan los mismos valores; los resúmenes recalculados desde los CSV por fold coinciden con los guardados; `cargar_train` produce el mismo conjunto; SMOTENC genera las mismas filas sintéticas. Los 52 ficheros de resultados y figuras conservan su contenido (`results/huellas_sha256.txt`).
 - **Lo que esto no comprueba:** que entrenar con el código reorganizado dé los mismos resultados; para eso habría que volver a entrenar (pendiente).
+
+## 14. Simplificación del código y tabla global (29-dic)
+
+- **Objetivo:** que todo el código se pueda entender, explicar y defender sin cambiar resultados ni metodología.
+- **Cambios:** de 7 clases propias a 2 (`AgrupadorRaras`, que necesita `fit` para aprender las categorías raras dentro del fold, y `CatBoostNativo`, necesaria porque scikit-learn no puede clonar un `CatBoostClassifier` con columnas categóricas). Las demás pasaron a funciones (`formato_nativo`, `smotenc_revisado`, `redondear_enteros`) o se eliminaron (`CatBoostNumerico`, `XGBFold`: se usan `CatBoostClassifier` y `XGBClassifier` directamente). Nueva función `modeling.evaluar_fold` para el bucle común; los experimentos cargan la partición guardada; scripts de las fases 3–5 sin caché ni reanudación.
+- **Comprobaciones sin entrenar con datos del proyecto** (`results/verificacion_simplificacion.csv`, 16 comprobaciones, todas iguales): predicciones de las 27 configuraciones de las fases 3–5 entrenadas en 600 filas **sintéticas** con el código anterior y el nuevo; conjunto de desarrollo y folds; formato nativo, SMOTENC revisado y por defecto, y preprocesado en un fold real; funciones de métricas; resúmenes y reglas recalculados desde los CSV por fold guardados.
+- **Diferencias de comportamiento conocidas (no afectan a resultados guardados):** (1) en la búsqueda de XGBoost con pesos, `scale_pos_weight` se calcula ahora con el train completo y no con el de cada fold interno; esa búsqueda nunca se ejecutó (umbral no alcanzado). (2) `redondear_enteros` ya no recorta los valores al rango observado; solo afecta a valores fuera de rango, y los árboles dan la misma predicción.
+- **Pendiente:** comprobar que reentrenar con el código simplificado en los datos reales reproduce los resultados guardados.
+- **Tabla global:** `experiments/tabla_comparacion_global.py` reúne 26 filas (reglas, logística, RF, HGB, XGBoost, EBM, CatBoost y variantes) **solo desde resultados guardados**, con marca de versión del pipeline y de comparabilidad. Figura: `figures/fig_compromisos_modelos.png`.
+- **Huellas:** `tests/test_huellas.py` verifica `results/huellas_sha256.txt` normalizando CRLF→LF, y `.gitattributes` impide la conversión de finales de línea en `results/`, `splits/` y `figures/`.

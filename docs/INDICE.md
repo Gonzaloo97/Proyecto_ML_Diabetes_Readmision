@@ -13,13 +13,14 @@
 |---|---|---|---|---|
 | EDA | `src/diabetes_readmision/eda_utils.py` | — | `Conclusiones_EDA_y_plan_de_preprocesamiento.pdf`, `EDA_documento_explicativo.pdf` | 01 |
 | Limpieza | `src/diabetes_readmision/cleaning.py` | `data/processed/` (no versionado) | (en el notebook) | 02 |
-| 1. Modelos base | `experiments/1_modelos_base/registro_celdas.py` | `results/1_modelos_base/` | `REGISTRO_EXPERIMENTOS.md` §1–5 | 03 §9.1–9.6 |
+| 1. Modelos base | `experiments/1_modelos_base/reglas_base.py` (reglas, ejecutable) y `registro_celdas.py` (histórico) | `results/1_modelos_base/` | `REGISTRO_EXPERIMENTOS.md` §1–5 | 03 §9.1–9.6 |
 | 2. Auditoría y optimización | `experiments/2_auditoria_optimizacion/registro_celdas.py` | `results/2_auditoria_optimizacion/` | `REGISTRO_EXPERIMENTOS.md` §7–9 | 03 §9.7–9.8 |
 | 3. Ingeniería de características | `experiments/3_caracteristicas/` + `src/.../features.py` | `results/3_caracteristicas/` | `fase_ingenieria_caracteristicas.md` | 03 §9.9 |
 | 4. EBM y CatBoost | `experiments/4_ebm_catboost/` | `results/4_ebm_catboost/` | `comparacion_modelos_final.md` | 04 §1–4 |
 | 5. Ronda final | `experiments/5_ronda_final/` | `results/5_ronda_final/` | `ronda_final_modelos.md` | 04 §5–7 |
 | 6. XAI preliminar (HGB) | `experiments/6_xai_preliminar_hgb/registro_celdas.py` | `results/6_xai_preliminar_hgb/` | `REGISTRO_EXPERIMENTOS.md` §6 | 05, Parte A |
 | Reorganización | — | `results/verificacion_reorganizacion.csv`, `results/huellas_sha256.txt` | `REGISTRO_EXPERIMENTOS.md` §13 | — |
+| Simplificación y tabla global | `experiments/tabla_comparacion_global.py`, `experiments/1_modelos_base/reglas_base.py` | `results/verificacion_simplificacion.csv`, `results/tabla_comparacion_global.csv`, `figures/fig_compromisos_modelos.png` | `REGISTRO_EXPERIMENTOS.md` §14 | 03 §9.1, 04 §6 |
 
 ## Documentos
 
@@ -35,3 +36,5 @@
 **Recomendaciones de modelo en los documentos de fase.** `comparacion_modelos_final.md` y `ronda_final_modelos.md` terminan con la recomendación que se hizo en su momento. Son propuestas, no decisiones: la selección del modelo definitivo sigue abierta.
 
 **Rutas antiguas.** Los ficheros `experiments/<fase>/config_*.py` son pre-registros: se conservan tal como se escribieron, así que dentro pueden citar rutas anteriores a la reorganización (p. ej. `results/fe_cv_25folds.csv`, hoy en `results/3_caracteristicas/`). Las celdas de `registro_celdas.py` también usan las rutas de la máquina donde se ejecutaron.
+
+**Scripts ejecutables y registros históricos.** Los `experimento.py`, `reglas_base.py` y `tabla_comparacion_global.py` se ejecutan solos (ver el README). Los `registro_celdas.py` son registros: la copia literal de las celdas que se ejecutaron en su día, que no se ejecutan tal cual.

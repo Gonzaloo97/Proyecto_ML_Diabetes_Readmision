@@ -1,5 +1,8 @@
 # Última comparación de modelos: EBM y CatBoost (27-dic-2026)
 
+> **Nota (29-dic-2026).** Documento de fase, conservado como se escribió. Precisiones posteriores: (1) "test sin consultar" se refiere a esta fase; el EDA inicial usó todos los datos y la validación adversaria usó las variables del test (no sus etiquetas); desde su separación, el test no se ha usado para entrenar, seleccionar ni evaluar. (2) Las comparaciones en los 25 folds son descriptivas: los folds no son independientes y la búsqueda de hiperparámetros no es anidada. (3) El recall al 20 % es un escenario hipotético de capacidad, no un requisito. (4) El conjunto compacto se eligió con LR y HGB; no necesariamente es el óptimo para otros modelos. Ver `REGISTRO_EXPERIMENTOS.md`.
+
+
 Solo train, conjunto compacto (24 variables), mismos 25 folds y mismas
 métricas que el resto del proyecto. **Test sin consultar.** Criterios
 pre-registrados en `experiments/4_ebm_catboost/config_ebm_catboost.py` (commit `dd618fe`, anterior a
