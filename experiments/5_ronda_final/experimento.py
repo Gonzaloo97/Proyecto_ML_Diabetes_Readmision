@@ -32,9 +32,8 @@ import config_ronda_final as C
 COLS = MO.COLS
 
 
-def construir(nombre, semilla, y_train, params_xgb=None):
-    """Pipeline (sin entrenar) de cada variante. y_train solo se usa para el
-    peso de la clase positiva de la estrategia "peso"."""
+def construir(nombre, semilla, params_xgb=None):
+    """Pipeline (sin entrenar) de cada variante."""
     if nombre == "CB_onehot_interno":
         return MO.catboost_onehot_interno(semilla)
     if nombre == "CB_onehot_externo":
@@ -42,9 +41,9 @@ def construir(nombre, semilla, y_train, params_xgb=None):
     if nombre == "CB_nativo_smotenc":
         return MO.catboost_nativo(semilla, smote=True)
     if nombre == "XGB_optimizado":                       # solo si se activó la búsqueda
-        return MO.xgboost(semilla, peso_positivos=MO.peso_clase_positiva(y_train), **params_xgb)
+        return MO.xgboost(semilla, **params_xgb)
     estrategia = nombre.replace("XGB_afridi_", "")       # ninguna, peso, smotenc, smotenc30, smotenc_ingenuo
-    return MO.xgboost(semilla, estrategia, peso_positivos=MO.peso_clase_positiva(y_train))
+    return MO.xgboost(semilla, estrategia)
 
 
 def evaluar_variante(nombre, train, folds, params_xgb=None):
@@ -52,7 +51,7 @@ def evaluar_variante(nombre, train, folds, params_xgb=None):
     y = train[V.TARGET].to_numpy()
     filas = []
     for semilla, fold, idx_train, idx_val in folds:
-        pipeline = construir(nombre, semilla, y[idx_train], params_xgb)
+        pipeline = construir(nombre, semilla, params_xgb)
         fila = M.evaluar_fold(pipeline, train.iloc[idx_train][COLS], y[idx_train],
                               train.iloc[idx_val][COLS], y[idx_val])
         filas.append({"modelo": nombre, "conjunto": "compacto", "semilla": semilla, "fold": fold, **fila})
@@ -64,7 +63,7 @@ def buscar_xgb(train, salida, estrategia):
     3 folds agrupados por paciente, criterio AP."""
     y = train[V.TARGET].to_numpy()
     cv_busqueda = StratifiedGroupKFold(3, shuffle=True, random_state=C.SEMILLA_CV_BUSQUEDA)
-    base = MO.xgboost(0, estrategia, peso_positivos=MO.peso_clase_positiva(y))
+    base = MO.xgboost(0, estrategia)   # con "peso", el peso se calcula en cada fold interno
     busqueda = RandomizedSearchCV(base, C.ESPACIO_XGB, n_iter=C.N_ITER_XGB, scoring="average_precision",
                                   cv=cv_busqueda, random_state=C.SEMILLA_MUESTREO, n_jobs=1,
                                   refit=False, error_score="raise")

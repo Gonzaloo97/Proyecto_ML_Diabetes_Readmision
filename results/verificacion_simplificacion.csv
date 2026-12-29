@@ -1,11 +1,13 @@
 comprobacion,resultado
 "Predicciones de las 27 configuraciones de las fases 3-5, entrenadas en 600 filas SINTÉTICAS (código anterior frente a simplificado)",IGUAL
+"XGBoost con pesos entrenado en un subconjunto (como un fold interno de la búsqueda; positivos 0,289 frente a 0,169 del train): scale_pos_weight calculado en fit (datos sintéticos)",IGUAL
+"Redondeo tras SMOTENC por defecto con valores decimales, negativos y fuera de rango: recorte al rango del train (datos sintéticos)",IGUAL
 Conjunto de desarrollo: partición guardada (ahora) = partición recalculada (antes),IGUAL
 Conjunto de desarrollo con variables nuevas (fase 3): ídem,IGUAL
 "Los 25 folds (lista ahora, generador antes)",IGUAL
 Formato nativo: función a_formato_nativo = clase FormatoNativo (fold 1 real),IGUAL
 SMOTENC revisado: función smotenc_revisado = clase SMOTENCCuidado (fold 1 real),IGUAL
-SMOTENC por defecto + redondeo: función = clase Redondeo (fold 1 real),IGUAL
+SMOTENC por defecto + redondeo: clase RedondeoEnteros = clase Redondeo (fold 1 real),IGUAL
 Preprocesado one-hot simplificado (fold 1 real),IGUAL
 Nombres de columnas del preprocesado,IGUAL
 "Métricas (AP, ROC, recall al 20 %, Brier, pendiente, ECE, umbral F2, métricas con umbral)",IGUAL

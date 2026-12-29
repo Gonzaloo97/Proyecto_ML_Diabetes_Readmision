@@ -105,8 +105,18 @@ uv run python experiments/tabla_comparacion_global.py        # -> results/tabla_
 
 ```bash
 cd notebooks
-uv run jupyter nbconvert --to notebook --execute --inplace 02_limpieza.ipynb   # y 03, 04, 05
+uv run jupyter nbconvert --to notebook --execute --inplace 03_modelado.ipynb   # y 04, 05
 ```
+
+**Qué notebooks se han reejecutado y con qué datos:**
+
+| Notebook | Última ejecución | Datos que usa |
+|---|---|---|
+| 01_eda | Octubre–noviembre de 2026 (ejecución original). **No se ha reejecutado** en la reorganización ni en la simplificación: solo se añadió una nota en Markdown y se comprobó que sus salidas guardadas no contienen errores | **Todo el dataset, test incluido** (es el EDA inicial, anterior a la separación del test) |
+| 02_limpieza | 28-dic-2026 | Todo el dataset: aplica reglas de limpieza fijas, sin aprender nada de los datos ni usar el target |
+| 03–05 | 29-dic-2026 | Solo el conjunto de desarrollo y resultados guardados; del test solo se cuentan las filas (03) |
+
+Si reejecutas el 01, vuelves a hacer el EDA con todo el dataset; la replicación de sus decisiones con solo el train está en `results/3_caracteristicas/eda_replicacion_solo_train.csv`.
 
 **4. Experimentos (SÍ entrenan; usa una carpeta de salida nueva para no sobrescribir `results/`):**
 
@@ -129,9 +139,25 @@ Tiempos con 2 núcleos. Después, compara la carpeta de salida con `results/<fas
 | 4. EBM y CatBoost · 5. Ronda final | `experimento.py` | 2 folds por modelo repetidos; resultados idénticos |
 | 6. XAI preliminar | `registro_celdas.py` (histórico) | Recuperado; reproducción pendiente |
 
-Los `registro_celdas.py` son **registros históricos**: copia literal de las celdas que se ejecutaron, que dependen unas de otras y de rutas de aquella máquina. No están pensados para ejecutarse tal cual. Lo que se podía convertir en script autónomo sin reentrenar (las reglas de referencia y la tabla global) ya lo está; convertir el resto (logística, RF, HGB de las fases 1–2) exigiría reentrenar para comprobar que reproduce los resultados, así que queda pendiente.
+Los `registro_celdas.py` son **registros históricos** y se conservan sin cambios: copia literal de las celdas que se ejecutaron, que dependen unas de otras y de rutas de aquella máquina. No están pensados para ejecutarse tal cual.
 
-**Código simplificado (29-dic).** `modeling.py`, `modelos.py` y los scripts de las fases 3–5 se reescribieron para que sean más simples (dos clases propias en lugar de siete, funciones en lugar de envoltorios). La equivalencia se comprobó **sin entrenar con datos del proyecto** (`results/verificacion_simplificacion.csv`): mismas predicciones en datos sintéticos para las 27 configuraciones, mismos datos, folds, transformaciones y métricas en los datos reales, y mismos resúmenes recalculados desde los CSV guardados. Que el código simplificado dé los mismos resultados al reentrenar con los datos reales queda pendiente.
+**Scripts autónomos de las fases históricas (1, 2 y 6):**
+
+| Experimento histórico | Script autónomo | Estado |
+|---|---|---|
+| Reglas de referencia (fase 1, exp. 1) | `experiments/1_modelos_base/reglas_base.py` | **Creado y comprobado** (no entrena) |
+| Tabla comparativa de todas las fases | `experiments/tabla_comparacion_global.py` | **Creado** (solo lee resultados guardados) |
+| Logística con y sin `class_weight` (exp. 2) | — | **Pendiente**: solo `registro_celdas.py` |
+| Logística: conjuntos y umbral F2 (exp. 3) | — | **Pendiente** |
+| Random Forest y HGB de la fase 1 (exp. 4) | — | **Pendiente** |
+| Bloques clínicos y umbral F2 del HGB (exp. 5) | — | **Pendiente** |
+| Conjunto compacto y XAI preliminar (exp. 6) | — | **Pendiente** |
+| Auditoría (exp. 7) | — | **Pendiente** |
+| Búsqueda y original frente a optimizada (exp. 8–9) | — | **Pendiente** |
+
+Los pendientes entrenan modelos: convertirlos sin poder comprobar que reproducen los resultados guardados dejaría scripts sin verificar, así que se dejan para cuando se pueda reentrenar.
+
+**Código simplificado (29-dic).** `modeling.py`, `modelos.py` y los scripts de las fases 3–5 se reescribieron para que sean más simples (cuatro clases propias en lugar de siete, funciones en lugar de envoltorios). Las cuatro que quedan existen porque tienen que aprender algo en `fit` con el train de cada fold o porque scikit-learn lo exige. La metodología no cambia: el peso de XGBoost se sigue calculando dentro de cada fold y el redondeo tras SMOTENC sigue recortando al rango del train. La equivalencia se comprobó **sin entrenar con datos del proyecto** (`results/verificacion_simplificacion.csv`): mismas predicciones en datos sintéticos para las 27 configuraciones, el peso de XGBoost en un fold interno y el redondeo fuera de rango, mismos datos, folds, transformaciones y métricas en los datos reales, y mismos resúmenes recalculados desde los CSV guardados. Que el código simplificado dé los mismos resultados al reentrenar con los datos reales queda pendiente.
 
 ## Reglas del proyecto
 

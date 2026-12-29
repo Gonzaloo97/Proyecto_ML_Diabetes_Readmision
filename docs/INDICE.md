@@ -37,4 +37,4 @@
 
 **Rutas antiguas.** Los ficheros `experiments/<fase>/config_*.py` son pre-registros: se conservan tal como se escribieron, así que dentro pueden citar rutas anteriores a la reorganización (p. ej. `results/fe_cv_25folds.csv`, hoy en `results/3_caracteristicas/`). Las celdas de `registro_celdas.py` también usan las rutas de la máquina donde se ejecutaron.
 
-**Scripts ejecutables y registros históricos.** Los `experimento.py`, `reglas_base.py` y `tabla_comparacion_global.py` se ejecutan solos (ver el README). Los `registro_celdas.py` son registros: la copia literal de las celdas que se ejecutaron en su día, que no se ejecutan tal cual.
+**Scripts ejecutables y registros históricos.** Los `experimento.py`, `reglas_base.py` y `tabla_comparacion_global.py` se ejecutan solos (ver el README). Los `registro_celdas.py` se conservan sin cambios y son registros: la copia literal de las celdas que se ejecutaron en su día, que no se ejecutan tal cual.

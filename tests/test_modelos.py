@@ -80,8 +80,29 @@ def test_smotenc_revisado_solo_en_fit_y_registros_coherentes():
     assert pipe.predict_proba(X).shape == (400, 2)
 
 
-def test_peso_de_la_clase_positiva_para_xgboost():
+def test_peso_de_xgboost_se_calcula_dentro_de_cada_fold():
+    """Con la estrategia "peso", scale_pos_weight se calcula en fit con la y que
+    recibe el modelo (la del train del fold), no al construir el pipeline."""
     assert MM.peso_clase_positiva([0, 0, 0, 1]) == 3
-    pipe = MM.xgboost(0, "peso", peso_positivos=7.5)
-    assert pipe.named_steps["m"].get_params()["scale_pos_weight"] == 7.5
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame({c: rng.integers(0, 3, 60) for c in ["a", "b"]})
+    modelo = MM.XGBoostPesoEnFold(n_estimators=2)
+    assert modelo.get_params()["scale_pos_weight"] is None           # sin entrenar: aún no hay peso
+    y1 = np.array([1] * 10 + [0] * 50)
+    assert modelo.fit(X, y1).get_params()["scale_pos_weight"] == 5     # 50 / 10
+    y2 = np.array([1] * 20 + [0] * 40)
+    assert modelo.fit(X, y2).get_params()["scale_pos_weight"] == 2     # otro fold, otro peso
+    assert isinstance(MM.xgboost(0, "peso").named_steps["m"], MM.XGBoostPesoEnFold)
     assert MM.xgboost(0, "ninguna").named_steps["m"].get_params()["scale_pos_weight"] is None
+
+
+def test_redondeo_recorta_al_rango_del_train():
+    """Tras el SMOTENC por defecto, los enteros se redondean y se recortan al
+    rango aprendido en fit (comportamiento original)."""
+    columnas = MM.ENTERAS + MM.BINARIAS
+    X_train = pd.DataFrame({c: [0, 1, 2] for c in columnas})
+    X_nuevo = pd.DataFrame({c: [-0.7, 1.4, 5.2] for c in columnas})
+    redondeo = MM.RedondeoEnteros().fit(X_train)
+    resultado = redondeo.transform(X_nuevo)
+    for c in MM.ENTERAS:
+        assert list(resultado[c]) == [0, 1, 2]

@@ -18,12 +18,13 @@ import pandas as pd
 from imblearn import FunctionSampler
 from imblearn.over_sampling import SMOTENC
 from imblearn.pipeline import Pipeline as PipelineImb
-from sklearn.base import BaseEstimator, ClassifierMixin
+from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder
+from xgboost import XGBClassifier
 
 import diabetes_readmision.variables as V
 import diabetes_readmision.modeling as M
@@ -190,13 +191,26 @@ def paso_smotenc_revisado(ratio, semilla):
     return FunctionSampler(func=smotenc_revisado, kw_args={"ratio": ratio, "random_state": semilla}, validate=False)
 
 
-def redondear_enteros(X):
-    """Tras el SMOTENC por defecto: enteros y binarias redondeados a int."""
-    X = X.copy()
-    X[ENTERAS] = X[ENTERAS].round().astype(int)
-    for c in BINARIAS:
-        X[c] = X[c].astype(int)
-    return X
+class RedondeoEnteros(BaseEstimator, TransformerMixin):
+    """Tras el SMOTENC por defecto: redondea los enteros y los RECORTA al rango
+    (mínimo y máximo) visto en el train del fold; las binarias pasan a int.
+
+    POR QUÉ ES UNA CLASE: el rango se aprende en fit con el train del fold
+    (igual que AgrupadorRaras), y transform lo aplica después. Una función sin
+    fit no podría recordarlo. En las filas reales no cambia nada (ya son
+    enteras y están dentro del rango); solo actúa sobre las sintéticas."""
+
+    def fit(self, X, y=None):
+        self.minimo_ = X[ENTERAS].min()
+        self.maximo_ = X[ENTERAS].max()
+        return self
+
+    def transform(self, X):
+        X = X.copy()
+        X[ENTERAS] = X[ENTERAS].round().clip(self.minimo_, self.maximo_, axis=1).astype(int)
+        for c in BINARIAS:
+            X[c] = X[c].astype(int)
+        return X
 
 
 def pasos_smotenc_por_defecto(ratio, semilla):
@@ -204,7 +218,7 @@ def pasos_smotenc_por_defecto(ratio, semilla):
     sintetizados por separado). Solo se usó como DIAGNÓSTICO."""
     smote = SMOTENC(categorical_features=NOMINALES + BINARIAS, sampling_strategy=ratio,
                     k_neighbors=5, random_state=semilla)
-    return [("smotenc", smote), ("redondeo", FunctionTransformer(redondear_enteros))]
+    return [("smotenc", smote), ("redondeo", RedondeoEnteros())]
 
 
 def onehot_nativo(min_frecuencia=50):
@@ -252,23 +266,37 @@ def catboost_onehot_externo(semilla, n_jobs=2):
 
 # --- XGBoost -------------------------------------------------------------------------
 
-def xgboost(semilla, estrategia="ninguna", peso_positivos=None, n_jobs=2, **params):
-    """XGBoost con la configuración inspirada en Afridi et al. (2026) y entrada one-hot.
+class XGBoostPesoEnFold(XGBClassifier):
+    """XGBClassifier que calcula scale_pos_weight DENTRO de fit, con la y que
+    recibe: negativos / positivos del train del fold.
+
+    POR QUÉ ES UNA CLASE: en la búsqueda de hiperparámetros, RandomizedSearchCV
+    entrena el pipeline en folds internos que no conocemos de antemano. Si el
+    peso se fijara al construir el modelo, se calcularía con el train completo
+    (información de fuera del fold interno). Calcularlo en fit garantiza que
+    cada entrenamiento usa solo su propia y."""
+
+    def fit(self, X, y, **kwargs):
+        self.set_params(scale_pos_weight=peso_clase_positiva(y))
+        return super().fit(X, y, **kwargs)
+
+
+def xgboost(semilla, estrategia="ninguna", n_jobs=2, **params):
+    """XGBoost con una aproximación a la configuración de Afridi et al. (2026)
+    y entrada one-hot.
 
     estrategia:
       "ninguna"         sin tratamiento del desbalance
-      "peso"            scale_pos_weight = peso_positivos (nº de negativos / nº de
-                        positivos del train del fold; lo calcula quien entrena)
+      "peso"            scale_pos_weight = negativos / positivos, calculado en
+                        cada fit con el train del fold (XGBoostPesoEnFold)
       "smotenc"         SMOTENC revisado hasta igualar las clases (1:1)
       "smotenc30"       SMOTENC revisado hasta que la minoría sea el 30 % de la mayoría
       "smotenc_ingenuo" SMOTENC por defecto de imblearn (diagnóstico)
     """
-    from xgboost import XGBClassifier
     opciones = dict(XGB_AFRIDI)
     opciones.update(params)
-    if estrategia == "peso":
-        opciones["scale_pos_weight"] = peso_positivos
-    modelo = XGBClassifier(**opciones, tree_method="hist", random_state=semilla, n_jobs=n_jobs, eval_metric="logloss")
+    clase = XGBoostPesoEnFold if estrategia == "peso" else XGBClassifier
+    modelo = clase(**opciones, tree_method="hist", random_state=semilla, n_jobs=n_jobs, eval_metric="logloss")
 
     smotenc = {"smotenc": "revisado", "smotenc30": "revisado", "smotenc_ingenuo": "por_defecto"}.get(estrategia)
     ratio = 0.3 if estrategia == "smotenc30" else "auto"
