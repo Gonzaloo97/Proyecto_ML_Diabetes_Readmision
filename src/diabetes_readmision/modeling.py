@@ -270,6 +270,21 @@ def ece(y, p, n=10):
 # 5. Evaluación de un modelo en un fold (la usan todos los experimentos)
 # ===========================================================================
 
+def metricas_fold(y_train, p_train, y_val, p_val):
+    """Todas las métricas de un fold a partir de probabilidades ya calculadas
+    (en validación y en el propio train, para medir el sobreajuste).
+    La usan evaluar_fold y la fase final (p. ej., CatBoost truncado en E1)."""
+    fila = {**metricas_ranking(y_val, p_val),
+            "pr_auc_train": metricas_ranking(y_train, p_train)["pr_auc"],
+            **recall_a_capacidad(y_val, p_val, 0.20),
+            "brier": brier(y_val, p_val),
+            "pendiente_cal": pendiente_calibracion(y_val, p_val),
+            "ece": ece(y_val, p_val),
+            "media_p_menos_tasa": np.mean(p_val) - np.mean(y_val)}
+    fila["brecha_train_val"] = fila["pr_auc_train"] - fila["pr_auc"]
+    return fila
+
+
 def evaluar_fold(pipeline, X_train, y_train, X_val, y_val):
     """Entrena `pipeline` con el train del fold y calcula todas las métricas en
     la validación. También predice sobre el propio train, para medir el
@@ -285,13 +300,8 @@ def evaluar_fold(pipeline, X_train, y_train, X_val, y_val):
     t_pred = time.time() - inicio
     p_train = pipeline.predict_proba(X_train)[:, 1]     #    y en el propio train
 
-    fila = {**metricas_ranking(y_val, p_val),           # 3) métricas
-            "pr_auc_train": metricas_ranking(y_train, p_train)["pr_auc"],
-            **recall_a_capacidad(y_val, p_val, 0.20),
-            "brier": brier(y_val, p_val),
-            "pendiente_cal": pendiente_calibracion(y_val, p_val),
-            "ece": ece(y_val, p_val),
-            "media_p_menos_tasa": p_val.mean() - y_val.mean(),
-            "t_fit_s": t_fit, "t_pred_s": t_pred}
-    fila["brecha_train_val"] = fila["pr_auc_train"] - fila["pr_auc"]
+    fila = metricas_fold(y_train, p_train, y_val, p_val)  # 3) métricas
+    brecha = fila.pop("brecha_train_val")                 # mismo orden de columnas que en
+    fila.update({"t_fit_s": t_fit, "t_pred_s": t_pred,    # los CSV guardados de las fases 3-5
+                 "brecha_train_val": brecha})
     return fila

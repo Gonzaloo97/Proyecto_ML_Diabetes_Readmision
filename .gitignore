@@ -36,3 +36,9 @@ reports/figures/*
 
 # Variables de entorno / credenciales
 .env
+
+# Fase final: artefactos pesados (no van a Git; sus huellas SHA-256 sí).
+# Copia persistente: adjuntos de una release de GitHub (ver config_fase_final.py).
+results/7_fase_final/oof/
+results/7_fase_final/cache/
+results/7_fase_final/modelos_finales/

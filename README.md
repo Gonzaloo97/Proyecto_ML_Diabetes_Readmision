@@ -8,6 +8,8 @@ Para que las métricas sean interpretables se evalúa, entre otras, el **recall 
 
 **Datos:** [Diabetes 130-US hospitals 1999–2008](https://archive.ics.uci.edu/dataset/296/diabetes+130-us+hospitals+for+years+1999-2008) (ver `data/raw/README.md`).
 
+**Fase final (2-ene-2027):** protocolo prospectivo aprobado (`docs/protocolo_fase_final.md`) y paso 0 hecho (pre-registro, escenarios y script de E1/E2, sin entrenar). CatBoost es el candidato predictivo principal y EBM con 3 interacciones la referencia interpretable; E1 está pendiente de aprobación y el test sigue sin evaluar.
+
 **Estado (29-dic-2026):** fase de modelado terminada en validación cruzada y código simplificado. **Selección del modelo definitivo abierta** (candidatos: CatBoost y HGB; EBM como referencia interpretable), pendiente de la valoración del profesor. La explicabilidad disponible es preliminar (HGB).
 
 **Uso del conjunto de test.** El EDA inicial (notebook 01) se hizo con todos los datos, test incluido, y la validación adversaria de la auditoría usó las variables del test (no sus etiquetas). Desde que se separó, el test **no se ha usado** para entrenar, elegir hiperparámetros o variables, ni para medir el rendimiento. La valoración de esta limitación queda pendiente del profesor (detalle en `docs/fase_ingenieria_caracteristicas.md` y en el notebook 03, sección 2).

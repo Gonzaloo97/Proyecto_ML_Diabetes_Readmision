@@ -128,6 +128,17 @@ DISPONIBILIDAD_AL_ALTA = {
 
 COMPACTO = [c for c in TODAS if c not in BLOQUES["farmacos"]]  # 24 variables
 
+# ---------------------------------------------------------------------------
+# Escenarios de información de la fase final (E2 del protocolo)
+# ---------------------------------------------------------------------------
+# Subconjuntos del compacto, en el MISMO orden de columnas que el compacto.
+SIN_HISTORIAL = [c for c in COMPACTO if c not in BLOQUES["historial"]]   # 20 variables
+ESCENARIOS = {
+    "al_alta": COMPACTO,                                          # 24 variables
+    "sin_historial": SIN_HISTORIAL,                               # 20 variables
+    "al_ingreso": [c for c in COMPACTO if c in AL_INGRESO],       # 11 variables
+}
+
 # Tipos de las nuevas variables (no entran en TODAS, que es el dataset limpio)
 NUEVAS_ASIMETRICAS = ["n_reingresos_precoces_previos"]
 NUEVAS_NUMERICAS = [

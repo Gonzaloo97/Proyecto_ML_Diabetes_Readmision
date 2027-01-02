@@ -21,6 +21,7 @@
 | 6. XAI preliminar (HGB) | `experiments/6_xai_preliminar_hgb/registro_celdas.py` | `results/6_xai_preliminar_hgb/` | `REGISTRO_EXPERIMENTOS.md` §6 | 05, Parte A |
 | Reorganización | — | `results/verificacion_reorganizacion.csv`, `results/huellas_sha256.txt` | `REGISTRO_EXPERIMENTOS.md` §13 | — |
 | Simplificación y tabla global | `experiments/tabla_comparacion_global.py`, `experiments/1_modelos_base/reglas_base.py` | `results/verificacion_simplificacion.csv`, `results/tabla_comparacion_global.csv`, `figures/fig_compromisos_modelos.png` | `REGISTRO_EXPERIMENTOS.md` §14 | 03 §9.1, 04 §6 |
+| Fase final (protocolo y paso 0) | `experiments/7_fase_final/` (config y E1/E2) | `results/7_fase_final/` (tras E1 y E2) | `protocolo_fase_final.md`, `REGISTRO_EXPERIMENTOS.md` §15 | 04 y 05 (tras cada experimento) |
 
 ## Documentos
 

@@ -156,3 +156,11 @@ Que los tests pasen **no** equivale a reproducir un experimento: los tests compr
 - **Notebooks:** en esta fase se reejecutaron solo el 03, el 04 y el 05 (no entrenan; usan el conjunto de desarrollo y resultados guardados). El 01 (EDA) **no se ha reejecutado**: sus salidas son las de su ejecución original de octubre–noviembre, sobre **todo el dataset, test incluido**; solo se comprobó que no contienen errores. El 02 se reejecutó por última vez el 28-dic, también sobre todo el dataset, aplicando reglas de limpieza fijas que no aprenden de los datos ni usan el target.
 - **Tabla global:** `experiments/tabla_comparacion_global.py` reúne 26 filas (reglas, logística, RF, HGB, XGBoost, EBM, CatBoost y variantes) **solo desde resultados guardados**, con marca de versión del pipeline y de comparabilidad. Figura: `figures/fig_compromisos_modelos.png`.
 - **Huellas:** `tests/test_huellas.py` verifica `results/huellas_sha256.txt` normalizando CRLF→LF, y `.gitattributes` impide la conversión de finales de línea en `results/`, `splits/` y `figures/`.
+
+## 15. Fase final: protocolo y paso 0 (2-ene-2027)
+
+- **Protocolo prospectivo aprobado:** `docs/protocolo_fase_final.md`. Pre-registro en `experiments/7_fase_final/config_fase_final.py`, escrito antes de ejecutar nada.
+- **Experimentos:** E1 (iteraciones de CatBoost, regla del menor *k* a menos de 0,002 de AP de 922), E2 (escenarios al alta 24, sin historial 20 y al ingreso 11, con CatBoost, EBM_i3, HGB y LR, hiperparámetros fijos), E3 (explicabilidad CatBoost frente a EBM y modelos finales) y E4 (evaluación única en test, solo al alta, bootstrap agrupado por paciente y pareado).
+- **Paso 0 (sin entrenar con datos del proyecto):** `variables.SIN_HISTORIAL` y `variables.ESCENARIOS`; `modeling.metricas_fold` (misma salida de `evaluar_fold`); script de E1/E2 (`experiments/7_fase_final/experimento.py`); 11 tests con datos sintéticos; `.gitignore` de artefactos pesados.
+- **Comprobaciones:** 145 tests; `evaluar_fold` igual que la versión anterior; ejecución completa del script con datos sintéticos (el truncado de CatBoost coincide exactamente con el reentrenado en esos datos).
+- **Estado:** E1 pendiente de aprobación. Ningún modelo evaluado en test.
